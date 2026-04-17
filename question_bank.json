@@ -1,0 +1,118 @@
+[
+  {
+    "id": "mental-model-activation-required-01",
+    "topic": "mental-model-foundations",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "True or false: Before running a Python script in a uv-managed project, you must activate the virtual environment with `source .venv/bin/activate`.\n\nA) True — Python won't find project dependencies otherwise\nB) False — `uv run` automatically uses the project's .venv without activation\nC) True — uv requires activation for scripts, but not for `uv sync`\nD) False — uv installs packages globally, so no .venv is needed",
+    "code_snippets": [],
+    "expected_concepts": [
+      "B",
+      "uv run resolves and uses .venv automatically",
+      "activation is optional convenience, not a requirement",
+      "uv run vs shell activation"
+    ],
+    "explanation": "B is correct. `uv run` automatically locates and uses the project's .venv without requiring shell activation. Activation is purely a convenience for interactive shell use — it puts the .venv's bin/ on your PATH so you can call `python` directly. Any script or tool invoked via `uv run` gets the correct environment regardless. Requiring activation before `uv run` is a pip-era habit that doesn't apply to uv workflows."
+  },
+  {
+    "id": "mental-model-sync-source-of-truth-02",
+    "topic": "mental-model-foundations",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "A teammate updates `pyproject.toml` to add a new dependency but does NOT run `uv lock`. You then run `uv sync`. What gets installed?\n\nA) The new dependency from pyproject.toml, because uv sync reads pyproject.toml directly\nB) Whatever is in uv.lock, which does NOT yet include the new dependency\nC) Nothing — uv sync errors if pyproject.toml and uv.lock are out of sync\nD) The new dependency, but only if you pass `--upgrade`",
+    "code_snippets": [],
+    "expected_concepts": [
+      "B",
+      "uv sync installs from uv.lock, not pyproject.toml",
+      "uv.lock is not auto-updated on pyproject.toml changes",
+      "uv lock must be run explicitly to regenerate the lockfile"
+    ],
+    "explanation": "B is correct. `uv sync` installs exactly what is recorded in uv.lock — it treats the lockfile as the source of truth, not pyproject.toml. If pyproject.toml has been edited but `uv lock` has not been re-run, uv.lock is stale and the new dependency will not be installed. This is intentional: the lockfile guarantees reproducibility. To pick up pyproject.toml changes you must first run `uv lock` (or `uv add`, which updates both atomically)."
+  },
+  {
+    "id": "mental-model-venv-is-config-03",
+    "topic": "mental-model-foundations",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "You accidentally delete your project's `.venv` directory. Which of the following is true?\n\nA) You've lost your dependency configuration and must re-specify all packages\nB) You only need to re-run `uv sync` — all configuration lives in pyproject.toml and uv.lock\nC) You must run `uv init` again to restore the project\nD) uv.lock is also gone because it lives inside .venv",
+    "code_snippets": [],
+    "expected_concepts": [
+      "B",
+      ".venv is a derived artifact, not configuration",
+      "pyproject.toml and uv.lock are the source of truth",
+      "uv sync recreates .venv from lockfile"
+    ],
+    "explanation": "B is correct. The .venv directory is a fully derived artifact — it can be deleted and perfectly recreated at any time by running `uv sync`. All real configuration lives in pyproject.toml (your declared dependencies) and uv.lock (the exact resolved versions). This is why .venv belongs in .gitignore while uv.lock should be committed. Losing .venv loses nothing that can't be instantly restored."
+  },
+  {
+    "id": "mental-model-uv-replaces-toolchain-04",
+    "topic": "mental-model-foundations",
+    "difficulty": "beginner",
+    "format": "comparison",
+    "prompt": "A developer says: \"I switched to uv — it's just a faster pip, so I still use pyenv for Python versions and venv to create environments.\" What is wrong with this mental model?",
+    "code_snippets": [
+      "```bash\n# Developer's current workflow\npyenv install 3.12.3\npyenv local 3.12.3\npython -m venv .venv\nsource .venv/bin/activate\nuv pip install -r requirements.txt\n```",
+      "```bash\n# uv-native workflow\nuv python install 3.12.3\nuv python pin 3.12.3\nuv sync  # creates .venv and installs from uv.lock\n```"
+    ],
+    "expected_concepts": [
+      "uv replaces pip AND pyenv AND venv, not just pip",
+      "uv manages Python interpreter installation and pinning",
+      "uv creates and manages .venv automatically",
+      "uv pip is a compatibility shim, not the primary interface"
+    ],
+    "explanation": "uv is a full toolchain replacement, not a pip drop-in. It replaces pip (package installation), venv (environment creation), pip-tools (lockfile generation), and pyenv (Python version management). The developer is using `uv pip` — a compatibility layer — while still manually managing environments and Python versions. The uv-native workflow handles all three layers automatically: `uv python pin` replaces pyenv, `uv sync` replaces both `python -m venv` and pip install, and uv.lock replaces requirements.txt."
+  },
+  {
+    "id": "mental-model-transitive-deps-not-in-pyproject-05",
+    "topic": "mental-model-foundations",
+    "difficulty": "intermediate",
+    "format": "diagnosis",
+    "prompt": "A developer runs `uv add httpx` and then inspects their project files. They expect to see `httpcore`, `certifi`, and `h11` listed in `pyproject.toml` as dependencies. They don't appear there. The developer concludes something went wrong with `uv add`. What actually happened, and why are those packages absent from pyproject.toml?",
+    "code_snippets": [
+      "```toml\n# pyproject.toml after running: uv add httpx\n[project]\nname = \"my-api-client\"\nversion = \"0.1.0\"\nrequires-python = \">=3.11\"\n\n[project.dependencies]\nhttpx = \">=0.27.0\"\n```",
+      "```toml\n# uv.lock (excerpt) — these packages ARE present here\n[[package]]\nname = \"httpcore\"\nversion = \"1.0.5\"\n\n[[package]]\nname = \"certifi\"\nversion = \"2024.2.2\"\n```"
+    ],
+    "expected_concepts": [
+      "uv add only adds direct dependencies to pyproject.toml",
+      "transitive dependencies are recorded in uv.lock, not pyproject.toml",
+      "pyproject.toml declares intent; uv.lock records the full resolved graph",
+      "this is correct behavior, not a bug"
+    ],
+    "explanation": "Nothing went wrong. `uv add` correctly adds only the direct dependency (`httpx`) to pyproject.toml — transitive dependencies like `httpcore` and `certifi` are httpx's concern, not yours. The full resolved graph including all transitive deps is recorded in uv.lock, which is where they appear. pyproject.toml expresses your project's intent (what you directly depend on); uv.lock captures the complete locked graph needed for reproducibility. Manually listing transitive deps in pyproject.toml would create conflicts and undermine the resolver."
+  },
+  {
+    "id": "mental-model-lock-not-auto-updated-06",
+    "topic": "mental-model-foundations",
+    "difficulty": "intermediate",
+    "format": "command_trace",
+    "prompt": "A developer runs this sequence of commands. After step 4, are the installed packages in .venv consistent with the current pyproject.toml? Identify the exact step where things diverge.",
+    "code_snippets": [
+      "```bash\n# 1. Initialize project and add a dependency\nuv init my-project && cd my-project\nuv add 'django>=5.0'\n\n# 2. Manually edit pyproject.toml to add a second dependency\n# (opens editor, adds: 'celery>=5.3' to [project.dependencies])\nvim pyproject.toml\n\n# 3. Sync the environment\nuv sync\n\n# 4. Check what's installed\nuv pip list | grep celery\n# (no output)\n```"
+    ],
+    "expected_concepts": [
+      "manually editing pyproject.toml does not update uv.lock",
+      "uv sync installs from uv.lock, not pyproject.toml",
+      "uv add is atomic: it updates pyproject.toml AND regenerates uv.lock",
+      "direct pyproject.toml edits require a subsequent uv lock run"
+    ],
+    "explanation": "The divergence happens at step 2. When you manually edit pyproject.toml, uv.lock is NOT automatically regenerated — it still reflects only `django`. So when `uv sync` runs in step 3, it faithfully installs what's in the stale uv.lock, and celery is absent. The fix is to run `uv lock` after manually editing pyproject.toml, or better, use `uv add celery` which atomically updates both files. This is the core reason `uv add` exists as a command rather than encouraging direct pyproject.toml edits."
+  },
+  {
+    "id": "mental-model-three-layer-model-07",
+    "topic": "mental-model-foundations",
+    "difficulty": "intermediate",
+    "format": "code_critique",
+    "prompt": "A team's CI pipeline is failing intermittently with different package versions across runs. Review their CI config and identify the architectural mistake in how they've structured the uv workflow.",
+    "code_snippets": [
+      "```yaml\n# .github/workflows/ci.yml\nsteps:\n  - uses: actions/checkout@v4\n\n  - name: Set up Python\n    uses: actions/setup-python@v5\n    with:\n      python-version: '3.12'\n\n  - name: Install uv\n    run: pip install uv\n\n  - name: Install dependencies\n    run: uv sync --upgrade   # ensure we get latest versions\n\n  - name: Run tests\n    run: uv run pytest\n```",
+      "```\n# .gitignore\n.venv/\nuv.lock   # <-- lockfile excluded from repo\n```"
+    ],
+    "expected_concepts": [
+      "uv.lock must be committed to version control for reproducibility",
+      "--upgrade bypasses the lockfile's reproducibility guarantee",
+      ".venv should be gitignored but uv.lock must not be",
+      "uv sync without --upgrade on a committed lockfile gives reproducible installs"
+    ],
+    "explanation": "There are two compounding mistakes. First, uv.lock is excluded from the repository, so there is no lockfile to enforce consistent versions — each CI run resolves dependencies fresh against pyproject.toml constraints. Second, `--upgrade` is passed explicitly, instructing uv to ignore any existing lock and pull the latest versions satisfying the constraints. The correct pattern is to commit uv.lock and run `uv sync` with no flags, which installs the exact locked versions. uv.lock is the artifact that makes builds reproducible; excluding it defeats the entire purpose of having a lockfile."
+  }
+]
