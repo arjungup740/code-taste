@@ -29,6 +29,17 @@
     .result-correct { background: #d1fae5; border-left: 4px solid #10b981; }
     .result-partial { background: #fef3c7; border-left: 4px solid #f59e0b; }
     .result-incorrect { background: #fee2e2; border-left: 4px solid #ef4444; }
+    .typing-dot {
+      display: inline-block; width: 6px; height: 6px;
+      background: #9ca3af; border-radius: 50%;
+      animation: typing-bounce 1.2s infinite ease-in-out;
+    }
+    .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+    .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes typing-bounce {
+      0%, 60%, 100% { transform: translateY(0); }
+      30% { transform: translateY(-4px); }
+    }
   </style>
 </head>
 <body class="bg-gray-100 h-screen flex overflow-hidden">
@@ -93,11 +104,16 @@
 
   <script>
     // ── State ─────────────────────────────────────────────────────────────────
+    const SESSION_ID = crypto.randomUUID();
+
     const state = {
       topics: [],
       selectedTopic: null,
       currentQuestion: null,
       currentEval: null,
+      currentAnswer: null,
+      followupMessages: [],
+      followupLoading: false,
       score: { correct: 0, total: 0 },
       view: 'welcome',
       difficulty: 'intermediate',
@@ -160,6 +176,19 @@
           <pre class="rounded-lg overflow-x-auto"><code class="language-${s.language || 'plaintext'}">${escapeHtml(s.code)}</code></pre>
         </div>
       `).join('');
+    }
+
+    function renderFollowupContent(s) {
+      const blocks = [];
+      s = s.replace(/```(\w*)\n?([\s\S]*?)```/g, (_, lang, code) => {
+        blocks.push({ lang: lang || 'plaintext', code: code.trimEnd() });
+        return `\n__CB${blocks.length - 1}__\n`;
+      });
+      let out = renderPrompt(s);
+      blocks.forEach(({ lang, code }, i) => {
+        out = out.replace(`__CB${i}__`, `<pre class="rounded-lg overflow-x-auto my-2"><code class="language-${escapeHtml(lang)}">${escapeHtml(code)}</code></pre>`);
+      });
+      return out;
     }
 
     // ── Render: Sidebar ───────────────────────────────────────────────────────
@@ -423,6 +452,54 @@
               <p class="text-gray-700 text-sm leading-relaxed">${escapeHtml(ev.ideal_answer || '')}</p>
             </div>
 
+            <!-- Follow-up chat -->
+            <div class="mt-2 mb-6">
+              ${state.followupMessages.length > 0 || state.followupLoading ? `
+                <div class="space-y-3 mb-4">
+                  ${state.followupMessages.map(m => m.role === 'user' ? `
+                    <div class="flex justify-end">
+                      <div class="bg-indigo-600 text-white rounded-2xl rounded-tr-sm px-4 py-2.5 text-sm max-w-[85%] leading-relaxed">${escapeHtml(m.content)}</div>
+                    </div>
+                  ` : `
+                    <div class="flex justify-start">
+                      <div class="bg-white border border-gray-200 rounded-2xl rounded-tl-sm px-4 py-3 text-sm text-gray-700 max-w-[85%] leading-relaxed">${renderFollowupContent(m.content)}</div>
+                    </div>
+                  `).join('')}
+                  ${state.followupLoading ? `
+                    <div class="flex justify-start">
+                      <div class="bg-white border border-gray-200 rounded-2xl rounded-tl-sm px-4 py-3.5">
+                        <div class="flex gap-1.5 items-center">
+                          <span class="typing-dot"></span>
+                          <span class="typing-dot"></span>
+                          <span class="typing-dot"></span>
+                        </div>
+                      </div>
+                    </div>
+                  ` : ''}
+                </div>
+              ` : ''}
+
+              <div class="bg-white rounded-2xl border border-gray-200 shadow-sm p-4">
+                <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Ask a follow-up</p>
+                <textarea id="followup-input"
+                  class="w-full border border-gray-200 rounded-xl p-3 text-sm text-gray-800 resize-none bg-gray-50 transition-all"
+                  rows="2"
+                  placeholder="e.g. Can you elaborate on what a compatibility shim means?"
+                  ${state.followupLoading ? 'disabled' : ''}></textarea>
+                <div class="flex items-center justify-between mt-2">
+                  <span class="text-xs text-gray-400">
+                    <kbd class="bg-gray-100 border border-gray-200 rounded px-1.5 py-0.5 font-mono text-xs">⌘ Enter</kbd>
+                    to ask
+                  </span>
+                  <button onclick="sendFollowup()"
+                    class="bg-gray-800 hover:bg-gray-700 active:bg-gray-600 text-white text-sm font-semibold px-4 py-2 rounded-xl transition-colors ${state.followupLoading ? 'opacity-50 cursor-not-allowed' : ''}"
+                    ${state.followupLoading ? 'disabled' : ''}>
+                    Ask →
+                  </button>
+                </div>
+              </div>
+            </div>
+
             <!-- Next button -->
             <div class="flex justify-end">
               <button onclick="nextQuestion()"
@@ -479,9 +556,12 @@
       renderApp();
 
       try {
-        const q = await api('/generate-question', { topic_id: topicId, difficulty: state.difficulty });
+        const q = await api('/generate-question', { topic_id: topicId, difficulty: state.difficulty, session_id: SESSION_ID });
         state.currentQuestion = q;
         state.currentEval = null;
+        state.currentAnswer = null;
+        state.followupMessages = [];
+        state.followupLoading = false;
         state.view = 'question';
       } catch (e) {
         showError(e.message);
@@ -500,6 +580,7 @@
         return;
       }
 
+      state.currentAnswer = answer;
       state.view = 'loading-eval';
       renderApp();
 
@@ -533,9 +614,13 @@
         const q = await api('/generate-question', {
           topic_id: state.selectedTopic.id,
           difficulty: state.difficulty,
+          session_id: SESSION_ID,
         });
         state.currentQuestion = q;
         state.currentEval = null;
+        state.currentAnswer = null;
+        state.followupMessages = [];
+        state.followupLoading = false;
         state.view = 'question';
       } catch (e) {
         showError(e.message);
@@ -564,12 +649,47 @@
         </div>`;
     }
 
+    async function sendFollowup() {
+      if (state.followupLoading) return;
+      const input = document.getElementById('followup-input');
+      const text = (input?.value || '').trim();
+      if (!text) { input?.focus(); return; }
+
+      state.followupMessages.push({ role: 'user', content: text });
+      state.followupLoading = true;
+      renderApp();
+      setTimeout(() => document.getElementById('followup-input')?.focus(), 50);
+
+      try {
+        const result = await api('/followup', {
+          question: state.currentQuestion,
+          user_answer: state.currentAnswer || '',
+          evaluation: state.currentEval,
+          messages: state.followupMessages.map(m => ({ role: m.role, content: m.content })),
+        });
+        state.followupMessages.push({ role: 'assistant', content: result.content });
+      } catch (e) {
+        state.followupMessages.push({ role: 'assistant', content: 'Something went wrong — please try again.' });
+      }
+
+      state.followupLoading = false;
+      renderApp();
+      setTimeout(() => {
+        document.getElementById('followup-input')?.focus();
+        document.querySelector('#app .typing-dot, #app .flex.justify-start:last-child')
+          ?.closest('.flex')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 50);
+    }
+
     // ── Keyboard shortcut ─────────────────────────────────────────────────────
     document.addEventListener('keydown', (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
         e.preventDefault();
         if (state.view === 'question') submitAnswer();
-        else if (state.view === 'feedback') nextQuestion();
+        else if (state.view === 'feedback') {
+          if (document.activeElement?.id === 'followup-input') sendFollowup();
+          else nextQuestion();
+        }
       }
     });
 

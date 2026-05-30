@@ -4,3 +4,4 @@ __pycache__/
 *.pyo
 .venv/
 history.json
+seen_questions.json

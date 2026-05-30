@@ -68,7 +68,7 @@ TOPIC_MAP = {t["id"]: t for t in TOPICS}
 
 # (topic_id, difficulty_lowercase) → [question, ...]
 _bank: dict[tuple[str, str], list[dict]] = defaultdict(list)
-_served: set[str] = set()
+_served_by_session: dict[str, set[str]] = defaultdict(set)
 _bank_status: dict = {"ready": False, "generating": False, "error": None}
 
 
@@ -125,7 +125,7 @@ def _init_bank() -> None:
 _init_bank()
 
 
-def _next_question(topic_id: str, difficulty: str) -> dict:
+def _next_question(topic_id: str, difficulty: str, session_id: str) -> dict:
     key = (topic_id, difficulty.lower())
     pool = _bank.get(key)
     if not pool:
@@ -133,14 +133,13 @@ def _next_question(topic_id: str, difficulty: str) -> dict:
             status_code=404,
             detail=f"No questions available for topic '{topic_id}' at '{difficulty}' difficulty.",
         )
-    unserved = [q for q in pool if q.get("id") not in _served]
+    served = _served_by_session[session_id]
+    unserved = [q for q in pool if q.get("id") not in served]
     if not unserved:
-        # Full cycle complete — reset and start fresh
-        for q in pool:
-            _served.discard(q.get("id", ""))
+        served.clear()
         unserved = pool
     q = random.choice(unserved)
-    _served.add(q.get("id", ""))
+    served.add(q.get("id", ""))
     return {
         "topic_id": topic_id,
         "difficulty": difficulty,
@@ -220,11 +219,19 @@ def _check_rate_limit(ip: str) -> None:
 class GenerateQuestionRequest(BaseModel):
     topic_id: str
     difficulty: str = "Intermediate"
+    session_id: str = ""
 
 
 class EvaluateAnswerRequest(BaseModel):
     question: dict
     user_answer: str
+
+
+class FollowupRequest(BaseModel):
+    question: dict
+    user_answer: str
+    evaluation: dict
+    messages: list[dict]  # [{role, content}, ...]
 
 
 def parse_claude_json(text: str) -> dict:
@@ -263,7 +270,7 @@ def generate_question(req: GenerateQuestionRequest):
         raise HTTPException(status_code=503, detail="Question bank not ready yet.")
     if req.topic_id not in TOPIC_MAP:
         raise HTTPException(status_code=404, detail="Topic not found")
-    return _next_question(req.topic_id, req.difficulty)
+    return _next_question(req.topic_id, req.difficulty, req.session_id)
 
 
 @app.post("/evaluate-answer")
@@ -316,6 +323,45 @@ def evaluate_answer(req: EvaluateAnswerRequest, request: Request):
     })
 
     return result
+
+
+@app.post("/followup")
+def followup(req: FollowupRequest, request: Request):
+    _check_rate_limit(_get_client_ip(request))
+    topic = TOPIC_MAP.get(req.question.get("topic_id", ""))
+    topic_name = topic["title"] if topic else "General"
+
+    snippets_text = ""
+    for s in req.question.get("code_snippets", []):
+        label = s.get("label", "")
+        lang = s.get("language", "")
+        code = s.get("code", "")
+        prefix = f"{label} " if label else ""
+        snippets_text += f"\n{prefix}({lang}):\n```{lang}\n{code}\n```"
+
+    ev = req.evaluation
+    system = (
+        f"You are an encouraging engineering mentor helping a student deepen their understanding after a quiz.\n\n"
+        f"Topic: {topic_name}\n"
+        f"Question: {req.question.get('prompt', '')}"
+        f"{snippets_text}\n\n"
+        f"Student's answer: {req.user_answer}\n\n"
+        f"Evaluation given:\n"
+        f"- Explanation: {ev.get('explanation', '')}\n"
+        f"- Ideal answer: {ev.get('ideal_answer', '')}\n\n"
+        "Answer follow-up questions clearly and specifically. "
+        "Use inline code for commands and file names. "
+        "Be concrete — avoid vague generalities."
+    )
+
+    message = client.messages.create(
+        model="claude-sonnet-4-6",
+        max_tokens=1024,
+        system=system,
+        messages=req.messages,
+    )
+
+    return {"content": message.content[0].text}
 
 
 # ── Static / frontend ─────────────────────────────────────────────────────────
