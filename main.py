@@ -146,7 +146,6 @@ def _next_question(topic_id: str, difficulty: str, session_id: str) -> dict:
         "format": q["format"],
         "prompt": q["prompt"],
         "code_snippets": q["code_snippets"],
-        "expected_concepts": q["expected_concepts"],
     }
 
 
@@ -176,6 +175,8 @@ _load_history()
 EVALUATION_SYSTEM_PROMPT = """You are an encouraging but rigorous engineering mentor evaluating a quiz answer.
 
 Guidelines:
+- First work out the correct answer yourself from your own knowledge of how the tools actually work, then grade the user's answer against that. For a multiple-choice question, determine which option is actually correct before judging.
+- If the question's premise or one of its options is itself factually wrong, grade the USER'S answer by what is actually true and note the discrepancy in the explanation, rather than rewarding a factually wrong belief.
 - Award partial credit when the user identifies some correct concepts even if the answer is incomplete
 - Be warm and constructive, never harsh or dismissive
 - Explain WHY with concrete reasoning, not just "that's right/wrong"
@@ -218,7 +219,7 @@ def _check_rate_limit(ip: str) -> None:
 
 class GenerateQuestionRequest(BaseModel):
     topic_id: str
-    difficulty: str = "Intermediate"
+    difficulty: str = "beginner"
     session_id: str = ""
 
 
@@ -287,13 +288,10 @@ def evaluate_answer(req: EvaluateAnswerRequest, request: Request):
         prefix = f"{label} " if label else ""
         snippets_text += f"\n{prefix}({lang}):\n```{lang}\n{code}\n```"
 
-    expected = req.question.get("expected_concepts", [])
-
     user_prompt = (
         f"Topic: {topic_name}\n\n"
         f"Question: {req.question.get('prompt', '')}"
         f"{snippets_text}\n\n"
-        f"Concepts this question tests: {', '.join(expected)}\n\n"
         f"User's answer:\n{req.user_answer}\n\n"
         "Evaluate this answer."
     )
@@ -301,6 +299,7 @@ def evaluate_answer(req: EvaluateAnswerRequest, request: Request):
     message = client.messages.create(
         model="claude-sonnet-4-6",
         max_tokens=1024,
+        temperature=0,
         system=EVALUATION_SYSTEM_PROMPT,
         messages=[{"role": "user", "content": user_prompt}],
     )

@@ -70,11 +70,11 @@
       <label class="text-gray-400 text-xs font-medium uppercase tracking-wide block mb-2">Difficulty</label>
       <div class="flex gap-1.5">
         <button onclick="setDifficulty('beginner')" id="diff-beginner"
-          class="diff-btn flex-1 text-xs py-1.5 rounded-md font-medium transition-colors bg-gray-800 text-gray-400 hover:bg-gray-700">
+          class="diff-btn flex-1 text-xs py-1.5 rounded-md font-medium transition-colors bg-indigo-600 text-white">
           Beginner
         </button>
         <button onclick="setDifficulty('intermediate')" id="diff-intermediate"
-          class="diff-btn flex-1 text-xs py-1.5 rounded-md font-medium transition-colors bg-indigo-600 text-white">
+          class="diff-btn flex-1 text-xs py-1.5 rounded-md font-medium transition-colors bg-gray-800 text-gray-400 hover:bg-gray-700">
           Intermediate
         </button>
       </div>
@@ -116,7 +116,7 @@
       followupLoading: false,
       score: { correct: 0, total: 0 },
       view: 'welcome',
-      difficulty: 'intermediate',
+      difficulty: 'beginner',
       history: [],
     };
 
@@ -130,7 +130,9 @@
       const res = await fetch(path, opts);
       if (!res.ok) {
         const err = await res.json().catch(() => ({ detail: res.statusText }));
-        throw new Error(err.detail || 'Request failed');
+        const error = new Error(err.detail || 'Request failed');
+        error.status = res.status;
+        throw error;
       }
       return res.json();
     }
@@ -334,6 +336,18 @@
                 <p class="text-xs text-gray-600 font-medium">Diagnosis</p>
               </div>
             </div>
+          </div>`;
+      }
+
+      else if (state.view === 'coming-soon') {
+        el.innerHTML = `
+          <div class="text-center py-16">
+            <div class="text-5xl mb-4">🚧</div>
+            <h2 class="text-2xl font-bold text-gray-800 mb-2">Coming soon</h2>
+            <p class="text-gray-500 max-w-sm mx-auto">
+              Questions for <span class="font-semibold text-gray-700">${escapeHtml(state.selectedTopic?.title || 'this topic')}</span>
+              aren't ready yet. Pick another topic from the sidebar to keep going.
+            </p>
           </div>`;
       }
 
@@ -564,8 +578,12 @@
         state.followupLoading = false;
         state.view = 'question';
       } catch (e) {
-        showError(e.message);
-        state.view = 'welcome';
+        if (e.status === 404) {
+          state.view = 'coming-soon';
+        } else {
+          showError(e.message);
+          state.view = 'welcome';
+        }
       }
       renderTopicList();
       renderApp();

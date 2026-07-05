@@ -1,118 +1,2516 @@
 [
   {
-    "id": "mental-model-activation-required-01",
+    "id": "command-trace-activation-not-required-01",
     "topic": "mental-model-foundations",
     "difficulty": "beginner",
-    "format": "mental_model",
-    "prompt": "True or false: Before running a Python script in a uv-managed project, you must activate the virtual environment with `source .venv/bin/activate`.\n\nA) True — Python won't find project dependencies otherwise\nB) False — `uv run` automatically uses the project's .venv without activation\nC) True — uv requires activation for scripts, but not for `uv sync`\nD) False — uv installs packages globally, so no .venv is needed",
-    "code_snippets": [],
-    "expected_concepts": [
-      "B",
-      "uv run resolves and uses .venv automatically",
-      "activation is optional convenience, not a requirement",
-      "uv run vs shell activation"
-    ],
-    "explanation": "B is correct. `uv run` automatically locates and uses the project's .venv without requiring shell activation. Activation is purely a convenience for interactive shell use — it puts the .venv's bin/ on your PATH so you can call `python` directly. Any script or tool invoked via `uv run` gets the correct environment regardless. Requiring activation before `uv run` is a pip-era habit that doesn't apply to uv workflows."
+    "format": "command_trace",
+    "prompt": "A developer creates a new project and wants to run a script without activating the virtual environment. They execute the following commands in order.\n\nWhat is the outcome of each command, and which step is actually unnecessary given how `uv run` works?",
+    "code_snippets": [
+      {
+        "code": "# Step 1\nuv init myproject\ncd myproject\n\n# Step 2\nuv add requests\n\n# Step 3\nsource .venv/bin/activate\n\n# Step 4\nuv run python main.py\n\n# Step 5\ndeactivate",
+        "language": "bash",
+        "label": "Terminal session"
+      },
+      {
+        "code": "import requests\n\nresponse = requests.get(\"https://httpbin.org/get\")\nprint(response.status_code)",
+        "language": "python",
+        "label": "main.py"
+      }
+    ]
   },
   {
-    "id": "mental-model-sync-source-of-truth-02",
+    "id": "command-trace-uv-replaces-toolchain-01",
     "topic": "mental-model-foundations",
     "difficulty": "beginner",
-    "format": "mental_model",
-    "prompt": "A teammate updates `pyproject.toml` to add a new dependency but does NOT run `uv lock`. You then run `uv sync`. What gets installed?\n\nA) The new dependency from pyproject.toml, because uv sync reads pyproject.toml directly\nB) Whatever is in uv.lock, which does NOT yet include the new dependency\nC) Nothing — uv sync errors if pyproject.toml and uv.lock are out of sync\nD) The new dependency, but only if you pass `--upgrade`",
-    "code_snippets": [],
-    "expected_concepts": [
-      "B",
-      "uv sync installs from uv.lock, not pyproject.toml",
-      "uv.lock is not auto-updated on pyproject.toml changes",
-      "uv lock must be run explicitly to regenerate the lockfile"
-    ],
-    "explanation": "B is correct. `uv sync` installs exactly what is recorded in uv.lock — it treats the lockfile as the source of truth, not pyproject.toml. If pyproject.toml has been edited but `uv lock` has not been re-run, uv.lock is stale and the new dependency will not be installed. This is intentional: the lockfile guarantees reproducibility. To pick up pyproject.toml changes you must first run `uv lock` (or `uv add`, which updates both atomically)."
+    "format": "command_trace",
+    "prompt": "A developer migrating from a traditional pip + venv workflow runs the following commands, believing they still need some of the old tools alongside `uv`.\n\nTrace through each command and identify which commands are redundant because `uv` already handles that responsibility natively.",
+    "code_snippets": [
+      {
+        "code": "# Step 1 — create a new project\nuv init myapp\ncd myapp\n\n# Step 2 — create a virtual environment separately\npython -m venv .venv\n\n# Step 3 — add a dependency\nuv add flask\n\n# Step 4 — install from requirements file\npip install -r requirements.txt\n\n# Step 5 — run the app\nuv run flask run",
+        "language": "bash",
+        "label": "Terminal session"
+      }
+    ]
   },
   {
-    "id": "mental-model-venv-is-config-03",
+    "id": "command-trace-lockfile-auto-update-01",
     "topic": "mental-model-foundations",
     "difficulty": "beginner",
-    "format": "mental_model",
-    "prompt": "You accidentally delete your project's `.venv` directory. Which of the following is true?\n\nA) You've lost your dependency configuration and must re-specify all packages\nB) You only need to re-run `uv sync` — all configuration lives in pyproject.toml and uv.lock\nC) You must run `uv init` again to restore the project\nD) uv.lock is also gone because it lives inside .venv",
-    "code_snippets": [],
-    "expected_concepts": [
-      "B",
-      ".venv is a derived artifact, not configuration",
-      "pyproject.toml and uv.lock are the source of truth",
-      "uv sync recreates .venv from lockfile"
-    ],
-    "explanation": "B is correct. The .venv directory is a fully derived artifact — it can be deleted and perfectly recreated at any time by running `uv sync`. All real configuration lives in pyproject.toml (your declared dependencies) and uv.lock (the exact resolved versions). This is why .venv belongs in .gitignore while uv.lock should be committed. Losing .venv loses nothing that can't be instantly restored."
+    "format": "command_trace",
+    "prompt": "A developer edits `pyproject.toml` by hand to add a new dependency, then runs the following commands. They believe they must explicitly run `uv lock` before `uv sync` will pick up the change.\n\nTrace through each command and describe what actually happens at each step, paying close attention to step 3.",
+    "code_snippets": [
+      {
+        "code": "# Step 1 — manually edit pyproject.toml to add httpx\n# (done in editor, not shown)\n\n# Step 2 — check the lock file is now out of date\nuv lock --check\n\n# Step 3 — sync the environment\nuv sync\n\n# Step 4 — verify httpx is importable\nuv run python -c \"import httpx; print(httpx.__version__)\"",
+        "language": "bash",
+        "label": "Terminal session"
+      },
+      {
+        "code": "[project]\nname = \"myapp\"\nversion = \"0.1.0\"\nrequires-python = \">=3.11\"\ndependencies = [\n    \"requests>=2.31\",\n    \"httpx>=0.27\",   # <-- manually added\n]",
+        "language": "toml",
+        "label": "pyproject.toml (after manual edit)"
+      }
+    ]
   },
   {
-    "id": "mental-model-uv-replaces-toolchain-04",
+    "id": "command-trace-transitive-deps-not-in-pyproject-01",
+    "topic": "mental-model-foundations",
+    "difficulty": "beginner",
+    "format": "command_trace",
+    "prompt": "A developer adds `flask` to their project with `uv add` and then inspects both `pyproject.toml` and `uv.lock` to understand what was recorded.\n\nTrace through the commands and explain why the output of step 3 and step 4 differ in the number of packages they list.",
+    "code_snippets": [
+      {
+        "code": "# Step 1\nuv init webapp\ncd webapp\n\n# Step 2\nuv add flask\n\n# Step 3 — inspect pyproject.toml dependencies\ngrep -A 10 'dependencies' pyproject.toml\n\n# Step 4 — count packages in the lockfile\ngrep '^name' uv.lock | wc -l\n\n# Step 5\nuv run python -c \"import werkzeug; print('werkzeug available')\"",
+        "language": "bash",
+        "label": "Terminal session"
+      }
+    ]
+  },
+  {
+    "id": "code-critique-manual-lock-workflow-01",
+    "topic": "mental-model-foundations",
+    "difficulty": "beginner",
+    "format": "code_critique",
+    "prompt": "A developer writes a CI script to set up their Python project. They believe that after editing `pyproject.toml`, an explicit `uv lock` step is always required before `uv sync` will install the correct packages.\n\nReview the script below. Is there a problem with the workflow, and if so, what is the impact?",
+    "code_snippets": [
+      {
+        "code": "#!/bin/bash\nset -e\n\necho \"Installing project dependencies...\"\n\n# Ensure the lockfile reflects pyproject.toml\nuv lock\n\n# Install from the (now up-to-date) lockfile\nuv sync\n\necho \"Done. Running tests...\"\nuv run pytest tests/",
+        "language": "bash",
+        "label": "ci-setup.sh"
+      },
+      {
+        "code": "[project]\nname = \"myservice\"\nversion = \"1.2.0\"\nrequires-python = \">=3.12\"\ndependencies = [\n    \"fastapi>=0.111\",\n    \"sqlalchemy>=2.0\",\n    \"pydantic>=2.7\",\n]",
+        "language": "toml",
+        "label": "pyproject.toml"
+      }
+    ]
+  },
+  {
+    "id": "code-critique-venv-as-config-01",
+    "topic": "mental-model-foundations",
+    "difficulty": "beginner",
+    "format": "code_critique",
+    "prompt": "A developer documents their project onboarding in a README. They have committed `pyproject.toml` and `uv.lock` to version control but added `.venv/` to `.gitignore`.\n\nA teammate reads the README and is worried that cloning the repo without the `.venv` directory means the project configuration is lost. Review the README excerpt and the `.gitignore`. Is the teammate's concern valid, and what does the README get wrong?",
+    "code_snippets": [
+      {
+        "code": "## Onboarding\n\n**Important:** Do not delete the `.venv` directory!\nIt contains the virtual environment that holds all project\nconfiguration and installed packages. If you lose it, you\nwill need to reconfigure the project from scratch.\n\nTo get started on a fresh clone:\n1. Ask a teammate to send you their `.venv` folder.\n2. Copy it into the project root.\n3. Run `source .venv/bin/activate`.\n4. You are ready to go.",
+        "language": "markdown",
+        "label": "README.md (excerpt)"
+      },
+      {
+        "code": "# Python\n__pycache__/\n*.pyc\n.venv/\n\n# Editor\n.vscode/\n.idea/",
+        "language": "text",
+        "label": ".gitignore"
+      }
+    ]
+  },
+  {
+    "id": "code-critique-pip-alongside-uv-01",
+    "topic": "mental-model-foundations",
+    "difficulty": "beginner",
+    "format": "code_critique",
+    "prompt": "A developer writes a `Makefile` for their project that mixes `pip` and `uv` commands, believing `uv` only replaces the package-resolution step while `pip` is still needed for installation.\n\nIdentify the conceptual error in this `Makefile` and explain what problems it could cause.",
+    "code_snippets": [
+      {
+        "code": "VENV = .venv\nPIP = $(VENV)/bin/pip\n\n.PHONY: setup install run\n\nsetup:\n\tuv venv $(VENV)\n\ninstall: setup\n\t# uv resolves, pip installs\n\tuv lock\n\t$(PIP) install -r requirements.txt\n\nrun:\n\tuv run python src/main.py",
+        "language": "makefile",
+        "label": "Makefile"
+      },
+      {
+        "code": "[project]\nname = \"dataprocessor\"\nversion = \"0.3.0\"\nrequires-python = \">=3.11\"\ndependencies = [\n    \"pandas>=2.2\",\n    \"polars>=0.20\",\n    \"pyarrow>=16.0\",\n]",
+        "language": "toml",
+        "label": "pyproject.toml"
+      }
+    ]
+  },
+  {
+    "id": "code-critique-transitive-dep-pin-01",
+    "topic": "mental-model-foundations",
+    "difficulty": "beginner",
+    "format": "code_critique",
+    "prompt": "A developer wants to ensure their project always uses `werkzeug==3.0.3`, a package that `flask` depends on. They run `uv add werkzeug==3.0.3` and check `pyproject.toml` to confirm it was recorded.\n\nLater, a colleague runs `uv add flask` and then removes `werkzeug` from `pyproject.toml` manually, believing transitive dependencies don't belong there and that `uv.lock` already pins them.\n\nReview the final `pyproject.toml`. What is the practical consequence of the colleague's edit, and is their reasoning correct?",
+    "code_snippets": [
+      {
+        "code": "[project]\nname = \"webapi\"\nversion = \"0.1.0\"\nrequires-python = \">=3.12\"\ndependencies = [\n    \"flask>=3.0\",\n    # werkzeug removed by colleague — \"it's a transitive dep, uv.lock handles it\"\n]",
+        "language": "toml",
+        "label": "pyproject.toml (after colleague's edit)"
+      },
+      {
+        "code": "# Before colleague's edit, pyproject.toml had:\ndependencies = [\n    \"flask>=3.0\",\n    \"werkzeug==3.0.3\",  # explicitly pinned by original developer\n]",
+        "language": "toml",
+        "label": "Original pyproject.toml"
+      }
+    ]
+  },
+  {
+    "id": "comparison-sync-vs-frozen-sync-01",
     "topic": "mental-model-foundations",
     "difficulty": "beginner",
     "format": "comparison",
-    "prompt": "A developer says: \"I switched to uv — it's just a faster pip, so I still use pyenv for Python versions and venv to create environments.\" What is wrong with this mental model?",
+    "prompt": "Two developers set up the same project after pulling the latest changes from `main`, which includes an updated `pyproject.toml` but no updated `uv.lock`.\n\n**Developer A** runs `uv sync`.\n**Developer B** runs `uv sync --frozen`.\n\nBoth commands succeed without errors. What is the key difference in what each command actually did to the `uv.lock` file and the installed environment?",
     "code_snippets": [
-      "```bash\n# Developer's current workflow\npyenv install 3.12.3\npyenv local 3.12.3\npython -m venv .venv\nsource .venv/bin/activate\nuv pip install -r requirements.txt\n```",
-      "```bash\n# uv-native workflow\nuv python install 3.12.3\nuv python pin 3.12.3\nuv sync  # creates .venv and installs from uv.lock\n```"
-    ],
-    "expected_concepts": [
-      "uv replaces pip AND pyenv AND venv, not just pip",
-      "uv manages Python interpreter installation and pinning",
-      "uv creates and manages .venv automatically",
-      "uv pip is a compatibility shim, not the primary interface"
-    ],
-    "explanation": "uv is a full toolchain replacement, not a pip drop-in. It replaces pip (package installation), venv (environment creation), pip-tools (lockfile generation), and pyenv (Python version management). The developer is using `uv pip` — a compatibility layer — while still manually managing environments and Python versions. The uv-native workflow handles all three layers automatically: `uv python pin` replaces pyenv, `uv sync` replaces both `python -m venv` and pip install, and uv.lock replaces requirements.txt."
+      {
+        "code": "# Developer A\ngit pull origin main\nuv sync",
+        "language": "bash",
+        "label": "Developer A"
+      },
+      {
+        "code": "# Developer B\ngit pull origin main\nuv sync --frozen",
+        "language": "bash",
+        "label": "Developer B"
+      },
+      {
+        "code": "[project]\nname = \"analytics\"\nversion = \"0.5.0\"\nrequires-python = \">=3.11\"\ndependencies = [\n    \"pandas>=2.2\",\n    \"scikit-learn>=1.4\",\n    \"matplotlib>=3.8\",  # <-- newly added in this commit\n]",
+        "language": "toml",
+        "label": "pyproject.toml (after git pull)"
+      }
+    ]
   },
   {
-    "id": "mental-model-transitive-deps-not-in-pyproject-05",
+    "id": "comparison-uv-run-vs-activated-python-01",
     "topic": "mental-model-foundations",
-    "difficulty": "intermediate",
+    "difficulty": "beginner",
+    "format": "comparison",
+    "prompt": "Two developers want to run the same Python script in a `uv`-managed project. Neither has activated the virtual environment before running their command.\n\n**Developer A** uses `uv run python script.py`.\n**Developer B** uses `python script.py` directly from the project root (system Python, no activation).\n\nWhat is the key difference in which Python interpreter and packages each command uses?",
+    "code_snippets": [
+      {
+        "code": "# Developer A — no activation\nuv run python script.py",
+        "language": "bash",
+        "label": "Developer A"
+      },
+      {
+        "code": "# Developer B — no activation\npython script.py",
+        "language": "bash",
+        "label": "Developer B"
+      },
+      {
+        "code": "import requests\nimport pandas as pd\n\ndf = pd.read_csv(\"data.csv\")\nprint(df.head())",
+        "language": "python",
+        "label": "script.py"
+      }
+    ]
+  },
+  {
+    "id": "comparison-add-vs-pyproject-edit-01",
+    "topic": "mental-model-foundations",
+    "difficulty": "beginner",
+    "format": "comparison",
+    "prompt": "Two developers want to add `httpx` as a dependency to their project.\n\n**Developer A** manually adds `httpx>=0.27` to the `dependencies` list in `pyproject.toml` and stops there, planning to sync later.\n**Developer B** runs `uv add httpx`.\n\nRight after each developer's action (before any further commands are run), what is the state of `uv.lock` and `.venv` for each developer?",
+    "code_snippets": [
+      {
+        "code": "# Developer A — edits pyproject.toml in their editor\n# Adds:  \"httpx>=0.27\"\n# Then does nothing else.",
+        "language": "bash",
+        "label": "Developer A"
+      },
+      {
+        "code": "# Developer B\nuv add httpx",
+        "language": "bash",
+        "label": "Developer B"
+      }
+    ]
+  },
+  {
+    "id": "comparison-venv-loss-vs-lockfile-loss-01",
+    "topic": "mental-model-foundations",
+    "difficulty": "beginner",
+    "format": "comparison",
+    "prompt": "Two separate incidents happen on the same project that has both `pyproject.toml` and `uv.lock` committed to git.\n\n**Incident A:** A developer accidentally deletes the `.venv` directory.\n**Incident B:** A developer accidentally deletes `uv.lock`.\n\nHow do the recovery steps and consequences differ between the two incidents?",
+    "code_snippets": [
+      {
+        "code": "# Incident A — .venv deleted\nrm -rf .venv\n\n# What does the developer need to do to recover?",
+        "language": "bash",
+        "label": "Incident A"
+      },
+      {
+        "code": "# Incident B — uv.lock deleted\nrm uv.lock\n\n# What does the developer need to do to recover?",
+        "language": "bash",
+        "label": "Incident B"
+      }
+    ]
+  },
+  {
+    "id": "mental-model-three-layers-sync-source-01",
+    "topic": "mental-model-foundations",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "A developer runs `uv sync` after editing `pyproject.toml` to add a new dependency. Which of the following best describes what `uv sync` does in this situation?\n\nA) It reads `pyproject.toml` directly and installs whatever packages are listed there into `.venv`, ignoring `uv.lock`.\n\nB) It detects that `uv.lock` is stale, re-resolves dependencies from `pyproject.toml` to update `uv.lock`, and then installs the packages recorded in the updated `uv.lock` into `.venv`.\n\nC) It refuses to run and prints an error telling the developer to run `uv lock` first to update the lockfile.\n\nD) It installs packages from the existing `uv.lock` without changing it, because `pyproject.toml` edits are not automatically picked up until `uv lock` is run.",
+    "code_snippets": []
+  },
+  {
+    "id": "mental-model-uv-run-no-activation-01",
+    "topic": "mental-model-foundations",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "A developer has a `uv`-managed project with a `.venv` directory but has not run `source .venv/bin/activate`. They run `uv run pytest`. Which of the following is true?\n\nA) The command fails because `uv run` requires the virtual environment to be activated first so it knows which Python to use.\n\nB) The command runs `pytest` using the system Python, since `.venv` is not active.\n\nC) The command automatically uses the project's `.venv` environment without requiring explicit activation, running `pytest` with the correct Python and installed packages.\n\nD) The command creates a brand-new temporary environment each time it is called, ignoring the existing `.venv`.",
+    "code_snippets": []
+  },
+  {
+    "id": "mental-model-uv-add-records-where-01",
+    "topic": "mental-model-foundations",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "A developer runs `uv add flask`. Flask depends on `werkzeug`, `jinja2`, `click`, and several other packages. After the command completes, which statement correctly describes what was recorded in `pyproject.toml` versus `uv.lock`?\n\nA) Both `flask` and all of its transitive dependencies (`werkzeug`, `jinja2`, `click`, etc.) are added to the `dependencies` list in `pyproject.toml`, and `uv.lock` mirrors this list exactly.\n\nB) Only `flask` is added to the `dependencies` list in `pyproject.toml`. `uv.lock` contains pinned entries for `flask` and all of its transitive dependencies.\n\nC) Nothing is written to `pyproject.toml`; all package information including `flask` is stored exclusively in `uv.lock`.\n\nD) `flask` is added to `pyproject.toml` and `uv.lock`, but transitive dependencies are not recorded anywhere until the developer explicitly runs `uv lock --all`.",
+    "code_snippets": []
+  },
+  {
+    "id": "mental-model-what-uv-replaces-01",
+    "topic": "mental-model-foundations",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "A developer is migrating a project from a traditional Python toolchain to `uv`. Which of the following tools does `uv` replace in a typical workflow?\n\nA) Only `pip` — you still need `venv` to create virtual environments, `pip-tools` to generate lockfiles, and `pyenv` to manage Python versions.\n\nB) Only `pip` and `venv` — you still need a separate tool like `pip-tools` or `poetry` to handle dependency resolution and lockfiles.\n\nC) `pip`, `venv`, `pip-tools` (or similar lockfile tools), and Python version management (like `pyenv`) — `uv` covers all of these in a single tool.\n\nD) `pip`, `venv`, and `pip-tools`, but not Python version management — you still need `pyenv` or `asdf` to install Python versions.",
+    "code_snippets": []
+  },
+  {
+    "id": "diagnosis-deleted-venv-panic-01",
+    "topic": "mental-model-foundations",
+    "difficulty": "beginner",
     "format": "diagnosis",
-    "prompt": "A developer runs `uv add httpx` and then inspects their project files. They expect to see `httpcore`, `certifi`, and `h11` listed in `pyproject.toml` as dependencies. They don't appear there. The developer concludes something went wrong with `uv add`. What actually happened, and why are those packages absent from pyproject.toml?",
+    "prompt": "A developer is cleaning up disk space and accidentally runs `rm -rf .venv` in their project directory. They panic, believing all their project configuration and dependency specifications are now gone.\n\nThey check their project directory and see:\n\n```\nmyproject/\n  pyproject.toml\n  uv.lock\n  src/\n    myproject/\n      __init__.py\n      main.py\n```\n\nThe developer says: *\"I need to restore from a backup — everything is gone.\"*\n\nIs the developer's assessment correct? What actually needs to be done to fully restore a working environment, and what does this reveal about where the real project configuration lives?",
     "code_snippets": [
-      "```toml\n# pyproject.toml after running: uv add httpx\n[project]\nname = \"my-api-client\"\nversion = \"0.1.0\"\nrequires-python = \">=3.11\"\n\n[project.dependencies]\nhttpx = \">=0.27.0\"\n```",
-      "```toml\n# uv.lock (excerpt) — these packages ARE present here\n[[package]]\nname = \"httpcore\"\nversion = \"1.0.5\"\n\n[[package]]\nname = \"certifi\"\nversion = \"2024.2.2\"\n```"
-    ],
-    "expected_concepts": [
-      "uv add only adds direct dependencies to pyproject.toml",
-      "transitive dependencies are recorded in uv.lock, not pyproject.toml",
-      "pyproject.toml declares intent; uv.lock records the full resolved graph",
-      "this is correct behavior, not a bug"
-    ],
-    "explanation": "Nothing went wrong. `uv add` correctly adds only the direct dependency (`httpx`) to pyproject.toml — transitive dependencies like `httpcore` and `certifi` are httpx's concern, not yours. The full resolved graph including all transitive deps is recorded in uv.lock, which is where they appear. pyproject.toml expresses your project's intent (what you directly depend on); uv.lock captures the complete locked graph needed for reproducibility. Manually listing transitive deps in pyproject.toml would create conflicts and undermine the resolver."
+      {
+        "code": "[project]\nname = \"myproject\"\nversion = \"0.2.1\"\nrequires-python = \">=3.12\"\ndependencies = [\n    \"fastapi>=0.111\",\n    \"uvicorn>=0.29\",\n    \"sqlalchemy>=2.0\",\n    \"pydantic-settings>=2.2\",\n]",
+        "language": "toml",
+        "label": "pyproject.toml (still present)"
+      }
+    ]
   },
   {
-    "id": "mental-model-lock-not-auto-updated-06",
+    "id": "diagnosis-frozen-sync-fails-ci-01",
     "topic": "mental-model-foundations",
-    "difficulty": "intermediate",
+    "difficulty": "beginner",
+    "format": "diagnosis",
+    "prompt": "A team uses the following CI configuration. A developer updates `pyproject.toml` to add a new dependency and commits both the updated `pyproject.toml` and the old, unchanged `uv.lock` (they forgot to run `uv sync` locally to update the lockfile before committing).\n\nThe CI pipeline fails with an error. What is the most likely cause of the failure and how should the developer fix it?\n\nThe error message from CI is:\n```\nerror: The lockfile at `uv.lock` needs to be updated, but `--frozen` was provided. Run `uv sync` to update the lockfile.\n```",
+    "code_snippets": [
+      {
+        "code": "steps:\n  - name: Set up Python\n    uses: actions/setup-python@v5\n    with:\n      python-version: '3.12'\n\n  - name: Install uv\n    run: pip install uv\n\n  - name: Install dependencies\n    run: uv sync --frozen\n\n  - name: Run tests\n    run: uv run pytest tests/",
+        "language": "yaml",
+        "label": ".github/workflows/ci.yml"
+      },
+      {
+        "code": "[project]\nname = \"myservice\"\nversion = \"1.3.0\"\nrequires-python = \">=3.12\"\ndependencies = [\n    \"fastapi>=0.111\",\n    \"httpx>=0.27\",    # <-- newly added by developer\n]",
+        "language": "toml",
+        "label": "pyproject.toml (updated, committed)"
+      }
+    ]
+  },
+  {
+    "id": "diagnosis-system-python-used-instead-of-venv-01",
+    "topic": "mental-model-foundations",
+    "difficulty": "beginner",
+    "format": "diagnosis",
+    "prompt": "A developer has a `uv`-managed project. They open a new terminal, do NOT activate `.venv`, and run `python script.py` directly. The script fails with `ModuleNotFoundError: No module named 'pandas'`, even though `pandas` is listed in `pyproject.toml` and `uv sync` was run successfully earlier.\n\nThe developer says: *\"The packages must not have been installed correctly by `uv sync`.\"*\n\nWhat is the actual cause of the error, and what is the correct way to run the script so it uses the project's installed packages?",
+    "code_snippets": [
+      {
+        "code": "import pandas as pd\nimport json\n\nwith open(\"data.json\") as f:\n    records = json.load(f)\n\ndf = pd.DataFrame(records)\nprint(df.describe())",
+        "language": "python",
+        "label": "script.py"
+      },
+      {
+        "code": "# Output when running: python script.py\nTraceback (most recent call last):\n  File \"script.py\", line 1, in <module>\n    import pandas as pd\nModuleNotFoundError: No module named 'pandas'",
+        "language": "text",
+        "label": "Terminal output"
+      }
+    ]
+  },
+  {
+    "id": "diagnosis-transitive-dep-upgrade-surprise-01",
+    "topic": "mental-model-foundations",
+    "difficulty": "beginner",
+    "format": "diagnosis",
+    "prompt": "A developer is confused by the following situation: their project only lists `flask` in `pyproject.toml`, but when they run `uv run pip show werkzeug`, they see `werkzeug` is installed. They did not run `uv add werkzeug` at any point.\n\nMoreover, a colleague removed `werkzeug` from `pyproject.toml` (it was never there) in an attempt to 'clean up phantom entries', but this had no effect.\n\nThe developer asks: *\"How did `werkzeug` get installed, and why can't I control its version through `pyproject.toml` the same way I control `flask`?\"*\n\nExplain what is happening and what the correct approach is if the developer needs to pin `werkzeug` to a specific version.",
+    "code_snippets": [
+      {
+        "code": "[project]\nname = \"webportal\"\nversion = \"0.4.0\"\nrequires-python = \">=3.12\"\ndependencies = [\n    \"flask>=3.0\",\n]",
+        "language": "toml",
+        "label": "pyproject.toml"
+      },
+      {
+        "code": "$ uv run pip show werkzeug\nName: Werkzeug\nVersion: 3.0.3\nSummary: The comprehensive WSGI web application library.\nHome-page: https://werkzeug.palletsprojects.com/\nAuthor: Armin Ronacher\nRequires: MarkupSafe\nRequired-by: flask",
+        "language": "text",
+        "label": "Terminal output"
+      }
+    ]
+  },
+  {
+    "id": "lock-file-sync-modifies-lock-01",
+    "topic": "lock-file",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "A teammate tells you: \"Don't worry about running `uv lock` after editing `pyproject.toml` — `uv sync` only installs packages, it never touches `uv.lock`.\"\n\nIs this statement true or false, and why?\n\nA) True — `uv sync` is a pure install command and will never modify `uv.lock` under any circumstances.\nB) False — `uv sync` re-resolves dependencies and updates `uv.lock` whenever `pyproject.toml` has changed, unless `--frozen` is passed.\nC) True — `uv.lock` can only be modified by explicitly running `uv lock`.\nD) False — `uv sync` always rewrites `uv.lock` from scratch, even if `pyproject.toml` has not changed.",
+    "code_snippets": []
+  },
+  {
+    "id": "lock-file-edit-pyproject-no-immediate-update-01",
+    "topic": "lock-file",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "**Maria** opens `pyproject.toml` and adds `httpx>=0.27` to the `dependencies` list, then saves the file. She does NOT run any `uv` command afterward.\n\nWhich of the following best describes the state of `uv.lock` immediately after she saves the file?\n\nA) `uv.lock` is automatically rewritten to include `httpx` and all its transitive dependencies.\nB) `uv.lock` is unchanged; it will only be updated the next time a `uv` command such as `uv sync`, `uv lock`, `uv run`, or `uv add` is executed.\nC) `uv.lock` is deleted because it is now inconsistent with `pyproject.toml`.\nD) `uv.lock` is marked as \"dirty\" internally by uv so that other developers are warned when they run `uv sync`.",
+    "code_snippets": []
+  },
+  {
+    "id": "lock-file-lock-vs-sync-difference-01",
+    "topic": "lock-file",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "A developer claims that `uv lock` and `uv sync` are interchangeable — \"they both just make sure everything is up to date.\"\n\nWhich of the following best describes the **key difference** between `uv lock` and `uv sync`?\n\nA) `uv lock` only works with `pyproject.toml`, while `uv sync` only works with `requirements.txt`.\nB) `uv lock` resolves dependencies and writes `uv.lock` but does **not** install anything into the virtual environment; `uv sync` resolves (if needed) **and** installs packages into the virtual environment.\nC) `uv lock` and `uv sync` are identical; the names exist only for historical reasons.\nD) `uv sync` resolves dependencies and writes `uv.lock`, while `uv lock` only installs packages from an existing lockfile.",
+    "code_snippets": []
+  },
+  {
+    "id": "lock-file-two-devs-same-lockfile-01",
+    "topic": "lock-file",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "**Developer A** and **Developer B** both clone the same repository, which contains a committed `uv.lock`. They each run `uv sync` on their own machines (different OSes, same architecture). Neither passes any extra flags.\n\nWhich of the following is true about the packages installed in their respective `.venv` directories?\n\nA) Their `.venv` contents will differ because `uv sync` re-resolves dependencies independently on each machine, potentially picking different versions.\nB) Their `.venv` contents will be identical because `uv sync` installs from the shared `uv.lock`, which pins every package to exact versions.\nC) Their `.venv` contents may differ because each developer's `pyproject.toml` overrides the lockfile locally.\nD) Their `.venv` contents will differ because `uv.lock` stores only direct dependencies, leaving transitive deps to be resolved per-machine.",
+    "code_snippets": []
+  },
+  {
+    "id": "lock-file-delete-lock-dangerous-01",
+    "topic": "lock-file",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "A junior developer accidentally deletes `uv.lock` from the project root. A senior developer says: \"Don't panic — just run `uv lock` and it will be fully regenerated.\"\n\nIs the senior developer correct?\n\nA) No — deleting `uv.lock` permanently loses version-pinning information that cannot be recovered from `pyproject.toml` alone.\nB) Yes — `uv lock` can fully regenerate `uv.lock` from `pyproject.toml` and the package registry, resolving all direct and transitive dependencies again.\nC) No — `uv lock` requires an existing `uv.lock` as a starting point; without it you must use `uv sync --reset`.\nD) Yes, but only if you also have a `requirements.txt` present; otherwise the lockfile cannot be regenerated.",
+    "code_snippets": []
+  },
+  {
+    "id": "lock-file-command-trace-sync-updates-lock-01",
+    "topic": "lock-file",
+    "difficulty": "beginner",
     "format": "command_trace",
-    "prompt": "A developer runs this sequence of commands. After step 4, are the installed packages in .venv consistent with the current pyproject.toml? Identify the exact step where things diverge.",
+    "prompt": "A developer runs the following sequence of commands on a project that already has a `pyproject.toml` and a committed `uv.lock`. Read each step carefully and answer the question below.\n\nAfter step 4, has `uv.lock` been updated to include `rich`? Why or why not?",
     "code_snippets": [
-      "```bash\n# 1. Initialize project and add a dependency\nuv init my-project && cd my-project\nuv add 'django>=5.0'\n\n# 2. Manually edit pyproject.toml to add a second dependency\n# (opens editor, adds: 'celery>=5.3' to [project.dependencies])\nvim pyproject.toml\n\n# 3. Sync the environment\nuv sync\n\n# 4. Check what's installed\nuv pip list | grep celery\n# (no output)\n```"
-    ],
-    "expected_concepts": [
-      "manually editing pyproject.toml does not update uv.lock",
-      "uv sync installs from uv.lock, not pyproject.toml",
-      "uv add is atomic: it updates pyproject.toml AND regenerates uv.lock",
-      "direct pyproject.toml edits require a subsequent uv lock run"
-    ],
-    "explanation": "The divergence happens at step 2. When you manually edit pyproject.toml, uv.lock is NOT automatically regenerated — it still reflects only `django`. So when `uv sync` runs in step 3, it faithfully installs what's in the stale uv.lock, and celery is absent. The fix is to run `uv lock` after manually editing pyproject.toml, or better, use `uv add celery` which atomically updates both files. This is the core reason `uv add` exists as a command rather than encouraging direct pyproject.toml edits."
+      {
+        "code": "# Step 1 — inspect the current lockfile\ngrep 'rich' uv.lock\n# (no output — rich is not in the lockfile)\n\n# Step 2 — manually edit pyproject.toml to add rich\nsed -i 's/dependencies = \\[/dependencies = [\\n    \"rich>=13.0\",/' pyproject.toml\n\n# Step 3 — inspect the lockfile again immediately after editing\ngrep 'rich' uv.lock\n# (no output — lockfile has NOT changed yet)\n\n# Step 4 — run uv sync\nuv sync",
+        "language": "bash",
+        "label": "Terminal session"
+      }
+    ]
   },
   {
-    "id": "mental-model-three-layer-model-07",
-    "topic": "mental-model-foundations",
-    "difficulty": "intermediate",
-    "format": "code_critique",
-    "prompt": "A team's CI pipeline is failing intermittently with different package versions across runs. Review their CI config and identify the architectural mistake in how they've structured the uv workflow.",
+    "id": "lock-file-command-trace-frozen-vs-locked-01",
+    "topic": "lock-file",
+    "difficulty": "beginner",
+    "format": "command_trace",
+    "prompt": "A CI pipeline uses the following commands. The project's `uv.lock` was committed and is slightly out of date relative to `pyproject.toml` (a new dependency was added to `pyproject.toml` locally but `uv lock` was never re-run before pushing).\n\nWhich command in the sequence will **fail**, and which will **silently succeed without updating** `uv.lock`?",
     "code_snippets": [
-      "```yaml\n# .github/workflows/ci.yml\nsteps:\n  - uses: actions/checkout@v4\n\n  - name: Set up Python\n    uses: actions/setup-python@v5\n    with:\n      python-version: '3.12'\n\n  - name: Install uv\n    run: pip install uv\n\n  - name: Install dependencies\n    run: uv sync --upgrade   # ensure we get latest versions\n\n  - name: Run tests\n    run: uv run pytest\n```",
-      "```\n# .gitignore\n.venv/\nuv.lock   # <-- lockfile excluded from repo\n```"
-    ],
-    "expected_concepts": [
-      "uv.lock must be committed to version control for reproducibility",
-      "--upgrade bypasses the lockfile's reproducibility guarantee",
-      ".venv should be gitignored but uv.lock must not be",
-      "uv sync without --upgrade on a committed lockfile gives reproducible installs"
-    ],
-    "explanation": "There are two compounding mistakes. First, uv.lock is excluded from the repository, so there is no lockfile to enforce consistent versions — each CI run resolves dependencies fresh against pyproject.toml constraints. Second, `--upgrade` is passed explicitly, instructing uv to ignore any existing lock and pull the latest versions satisfying the constraints. The correct pattern is to commit uv.lock and run `uv sync` with no flags, which installs the exact locked versions. uv.lock is the artifact that makes builds reproducible; excluding it defeats the entire purpose of having a lockfile."
+      {
+        "code": "# Command A — run in CI\nuv sync --frozen\n\n# Command B — run in CI (separate pipeline)\nuv sync --locked\n\n# Command C — run in CI (separate pipeline)\nuv sync",
+        "language": "bash",
+        "label": "CI pipeline commands"
+      }
+    ]
+  },
+  {
+    "id": "lock-file-command-trace-add-vs-manual-edit-01",
+    "topic": "lock-file",
+    "difficulty": "beginner",
+    "format": "command_trace",
+    "prompt": "Two developers add the same dependency to a project using different approaches. Examine both sequences and answer: after each sequence completes, which developer's environment is fully consistent (lockfile updated **and** package installed)? Which developer still needs an extra step?\n\n**Developer A's sequence:**\n\n**Developer B's sequence:**",
+    "code_snippets": [
+      {
+        "code": "# Developer A\nvim pyproject.toml\n# (adds 'httpx>=0.27' to [project] dependencies and saves)",
+        "language": "bash",
+        "label": "Developer A"
+      },
+      {
+        "code": "# Developer B\nuv add httpx>=0.27",
+        "language": "bash",
+        "label": "Developer B"
+      }
+    ]
+  },
+  {
+    "id": "lock-file-command-trace-transitive-deps-01",
+    "topic": "lock-file",
+    "difficulty": "beginner",
+    "format": "command_trace",
+    "prompt": "A developer adds a single dependency to the project and then inspects `uv.lock`. They are surprised by what they see.\n\nRead the terminal session below and answer: why does `uv.lock` contain so many more packages than what was listed in `pyproject.toml`?",
+    "code_snippets": [
+      {
+        "code": "# pyproject.toml before the command\n# [project]\n# dependencies = []\n\nuv add boto3\n\n# After running, check pyproject.toml\ngrep -A5 'dependencies' pyproject.toml",
+        "language": "bash",
+        "label": "Terminal"
+      },
+      {
+        "code": "[project]\nname = \"my-app\"\nversion = \"0.1.0\"\ndependencies = [\n    \"boto3>=1.34\",\n]",
+        "language": "toml",
+        "label": "pyproject.toml (after uv add)"
+      },
+      {
+        "code": "# Count entries in uv.lock\ngrep -c '^name = ' uv.lock\n# Output: 9\n# (boto3, botocore, jmespath, python-dateutil, s3transfer,\n#  six, urllib3, six, awscrt — transitive deps included)",
+        "language": "bash",
+        "label": "uv.lock inspection"
+      }
+    ]
+  },
+  {
+    "id": "lock-file-code-critique-frozen-in-dev-01",
+    "topic": "lock-file",
+    "difficulty": "beginner",
+    "format": "code_critique",
+    "prompt": "A developer sets up a `Makefile` for their team's local development workflow. They want to ensure everyone installs the exact same packages.\n\nReview the `Makefile` below. There is a subtle problem with the `install` target that could cause issues during local development. What is it?",
+    "code_snippets": [
+      {
+        "code": "[project]\nname = \"data-pipeline\"\nversion = \"0.3.1\"\nrequires-python = \">=3.11\"\ndependencies = [\n    \"pandas>=2.0\",\n    \"sqlalchemy>=2.0\",\n    \"pydantic>=2.0\",\n]",
+        "language": "toml",
+        "label": "pyproject.toml"
+      },
+      {
+        "code": ".PHONY: install lint test\n\ninstall:\n\tuv sync --frozen\n\nlint:\n\tuv run ruff check .\n\ntest:\n\tuv run pytest",
+        "language": "makefile",
+        "label": "Makefile"
+      }
+    ]
+  },
+  {
+    "id": "lock-file-code-critique-manual-add-no-sync-01",
+    "topic": "lock-file",
+    "difficulty": "beginner",
+    "format": "code_critique",
+    "prompt": "A developer wants to add `celery` as a dependency. They edit `pyproject.toml` directly, then immediately run the application. Review the script and spot the problem.\n\nWhat is wrong with this workflow, and what symptom will the developer most likely see?",
+    "code_snippets": [
+      {
+        "code": "[project]\nname = \"task-service\"\nversion = \"1.0.0\"\nrequires-python = \">=3.12\"\ndependencies = [\n    \"fastapi>=0.110\",\n    \"celery>=5.3\",   # <-- just added manually\n    \"redis>=5.0\",\n]",
+        "language": "toml",
+        "label": "pyproject.toml (after manual edit)"
+      },
+      {
+        "code": "# Developer's next command after saving pyproject.toml\nuv run python -m task_service.worker",
+        "language": "bash",
+        "label": "Terminal"
+      }
+    ]
+  },
+  {
+    "id": "lock-file-code-critique-gitignore-lockfile-01",
+    "topic": "lock-file",
+    "difficulty": "beginner",
+    "format": "code_critique",
+    "prompt": "A new team member sets up a Python project with `uv` and configures `.gitignore` based on advice they found online.\n\nReview the `.gitignore` below. There is a significant mistake. What is it, and what problem will it cause for the rest of the team?",
+    "code_snippets": [
+      {
+        "code": "# Python\n__pycache__/\n*.py[cod]\n*.egg-info/\ndist/\nbuild/\n\n# Virtual environments\n.venv/\nvenv/\n\n# uv\nuv.lock",
+        "language": "gitignore",
+        "label": ".gitignore"
+      }
+    ]
+  },
+  {
+    "id": "lock-file-code-critique-lock-scope-01",
+    "topic": "lock-file",
+    "difficulty": "beginner",
+    "format": "code_critique",
+    "prompt": "A developer writes the following comment in a `README.md` to explain the project's dependency management. Identify the factual error in their description.\n\nWhat is incorrect, and what does `uv.lock` actually contain?",
+    "code_snippets": [
+      {
+        "code": "## Dependency Management\n\nThis project uses `uv` for dependency management.\n\n- `pyproject.toml` — defines ALL project dependencies (direct and transitive)\n- `uv.lock` — a subset of `pyproject.toml` that pins the exact versions\n  of your **direct** dependencies for reproducible installs\n- `.venv/` — the actual installed virtual environment (not committed)\n\nTo install dependencies: `uv sync`",
+        "language": "markdown",
+        "label": "README.md excerpt"
+      }
+    ]
+  },
+  {
+    "id": "lock-file-comparison-add-vs-edit-01",
+    "topic": "lock-file",
+    "difficulty": "beginner",
+    "format": "comparison",
+    "prompt": "Two developers add the `pydantic` dependency to the same project using different approaches. Both start from the same initial state: a valid `pyproject.toml` and a fully up-to-date `uv.lock`.\n\n**Approach A** and **Approach B** are shown below.\n\nWhat is the most important **practical difference** in the resulting project state after each approach?",
+    "code_snippets": [
+      {
+        "code": "# Open pyproject.toml in an editor and add:\n# \"pydantic>=2.0\"\n# under [project] dependencies, then save.",
+        "language": "bash",
+        "label": "Approach A — Manual edit"
+      },
+      {
+        "code": "uv add pydantic>=2.0",
+        "language": "bash",
+        "label": "Approach B — uv add"
+      }
+    ]
+  },
+  {
+    "id": "lock-file-comparison-lock-vs-sync-01",
+    "topic": "lock-file",
+    "difficulty": "beginner",
+    "format": "comparison",
+    "prompt": "A developer needs to update the lockfile after changing `pyproject.toml`. They consider two commands.\n\nBoth commands will update `uv.lock` if it is stale. What is the **critical difference** between them?\n\n**Command A:** `uv lock`\n\n**Command B:** `uv sync`",
+    "code_snippets": []
+  },
+  {
+    "id": "lock-file-comparison-frozen-vs-default-sync-01",
+    "topic": "lock-file",
+    "difficulty": "beginner",
+    "format": "comparison",
+    "prompt": "A team uses two different CI/CD configurations. Both run after a developer has updated `pyproject.toml` and committed the change **without** re-running `uv lock` first.\n\nWhat happens when each CI pipeline runs?\n\n**Pipeline A** runs: `uv sync`\n\n**Pipeline B** runs: `uv sync --frozen`",
+    "code_snippets": [
+      {
+        "code": "# pyproject.toml was changed: added 'structlog>=24.0'\n# uv.lock was NOT updated before commit\ngit log --oneline -1\n# abc1234 Add structlog dependency",
+        "language": "bash",
+        "label": "Commit state"
+      }
+    ]
+  },
+  {
+    "id": "lock-file-comparison-delete-vs-keep-lock-01",
+    "topic": "lock-file",
+    "difficulty": "beginner",
+    "format": "comparison",
+    "prompt": "Two developers encounter a confusing dependency conflict error. They each try a different recovery strategy.\n\nAfter each approach, what state is the project in, and which approach is safer / more appropriate?\n\n**Developer A's approach:** Delete `uv.lock` and run `uv lock`.\n\n**Developer B's approach:** Run `uv sync --frozen` to force the old lockfile.",
+    "code_snippets": [
+      {
+        "code": "error: Because only httpx==0.25.0 is available and your project\nrequires httpx>=0.27, we can't find a compatible version.\nHint: The lockfile may be out of date. Re-run `uv lock` to update.",
+        "language": "text",
+        "label": "Error message"
+      }
+    ]
+  },
+  {
+    "id": "lock-file-diagnosis-sync-stale-env-01",
+    "topic": "lock-file",
+    "difficulty": "beginner",
+    "format": "diagnosis",
+    "prompt": "**Priya** adds `loguru` to her project by editing `pyproject.toml`. She then opens a Python REPL inside the project's `.venv` and tries to import it.\n\nShe gets a `ModuleNotFoundError`. She's confused because `loguru` is clearly listed in `pyproject.toml`.\n\nWhat caused the error, and what command should she run to fix it?",
+    "code_snippets": [
+      {
+        "code": "[project]\nname = \"api-server\"\nversion = \"0.2.0\"\nrequires-python = \">=3.11\"\ndependencies = [\n    \"fastapi>=0.110\",\n    \"uvicorn>=0.29\",\n    \"loguru>=0.7\",   # <-- Priya just added this\n]",
+        "language": "toml",
+        "label": "pyproject.toml"
+      },
+      {
+        "code": "# Priya's terminal session\n.venv/bin/python\n>>> import loguru\nModuleNotFoundError: No module named 'loguru'",
+        "language": "python",
+        "label": "Python REPL"
+      }
+    ]
+  },
+  {
+    "id": "lock-file-diagnosis-ci-frozen-fails-01",
+    "topic": "lock-file",
+    "difficulty": "beginner",
+    "format": "diagnosis",
+    "prompt": "A CI pipeline that was working yesterday now fails with the error shown below. The only change merged overnight was a pull request that added `httpx` to `pyproject.toml`.\n\nWhat is the root cause of this CI failure, and what is the correct fix?",
+    "code_snippets": [
+      {
+        "code": "$ uv sync --frozen\nerror: The lockfile at `uv.lock` needs to be updated, but `--frozen` was provided. Run `uv lock` to update the lockfile.",
+        "language": "text",
+        "label": "CI error output"
+      },
+      {
+        "code": "[project]\nname = \"web-app\"\nversion = \"0.5.0\"\nrequires-python = \">=3.12\"\ndependencies = [\n    \"django>=5.0\",\n    \"psycopg2-binary>=2.9\",\n    \"httpx>=0.27\",   # <-- added in the PR\n]",
+        "language": "toml",
+        "label": "pyproject.toml (as merged)"
+      }
+    ]
+  },
+  {
+    "id": "lock-file-diagnosis-two-devs-different-env-01",
+    "topic": "lock-file",
+    "difficulty": "beginner",
+    "format": "diagnosis",
+    "prompt": "**Sam** and **Alex** are working on the same project. Sam runs `uv sync` and everything works. Alex clones the repo, runs `uv sync`, but gets a different version of `requests` installed — `2.28.0` instead of `2.31.0` that Sam has.\n\nAfter some investigation, they discover the repository's `uv.lock` was committed with `requests 2.31.0` pinned. The `pyproject.toml` specifies `requests>=2.20`.\n\nWhich of the following is the most likely explanation for Alex getting a different version?\n\nA) `uv sync` ignores `uv.lock` and always re-resolves from `pyproject.toml`, so results can vary per machine.\nB) Alex's `uv.lock` was out of sync locally — perhaps Alex had an older version of `uv.lock` from a previous branch that was not replaced by the clone.\nC) `uv.lock` only pins direct dependencies, so transitive versions like `requests` are resolved differently per machine.\nD) `uv sync` uses the system Python's cached packages first, overriding `uv.lock`.",
+    "code_snippets": []
+  },
+  {
+    "id": "lock-file-diagnosis-transitive-missing-01",
+    "topic": "lock-file",
+    "difficulty": "beginner",
+    "format": "diagnosis",
+    "prompt": "A developer deletes `uv.lock` to \"start fresh\" after a messy merge conflict. A colleague warns them: \"You just lost all our pinned versions — we're going to get different package versions now!\"\n\nThe developer is not sure whether this warning is accurate.\n\nIs the colleague's warning correct? What actually happens when the developer runs `uv lock` after deleting `uv.lock`, and is there any permanent data loss?",
+    "code_snippets": [
+      {
+        "code": "# Developer's actions\nrm uv.lock\nuv lock\nuv sync",
+        "language": "bash",
+        "label": "Terminal"
+      },
+      {
+        "code": "[project]\nname = \"ml-pipeline\"\nversion = \"1.2.0\"\nrequires-python = \">=3.11\"\ndependencies = [\n    \"scikit-learn>=1.4\",\n    \"numpy>=1.26\",\n    \"pandas>=2.2\",\n    \"matplotlib>=3.8\",\n]",
+        "language": "toml",
+        "label": "pyproject.toml"
+      }
+    ]
+  },
+  {
+    "id": "venv-command-trace-activate-uv-01",
+    "topic": "venv-mechanics",
+    "difficulty": "beginner",
+    "format": "command_trace",
+    "prompt": "A developer sets up a new project and runs the following commands in order. They believe they must activate the virtual environment before `uv` commands will work correctly.\n\nTrace through each command and identify: **which step is unnecessary for uv to function correctly**, and what would happen if it were skipped?\n\nAssume the project has a valid `pyproject.toml` with dependencies listed.",
+    "code_snippets": [
+      {
+        "code": "# Step 1\ncd my-project\n\n# Step 2\nuv venv\n\n# Step 3\nsource .venv/bin/activate\n\n# Step 4\nuv add requests\n\n# Step 5\nuv sync",
+        "language": "bash",
+        "label": "Terminal session"
+      }
+    ]
+  },
+  {
+    "id": "venv-command-trace-delete-recreate-01",
+    "topic": "venv-mechanics",
+    "difficulty": "beginner",
+    "format": "command_trace",
+    "prompt": "A developer is worried that their `.venv` has become corrupted after a failed install. They run the following commands to reset their environment.\n\nTrace through each step and answer: **which files or configurations are preserved** after Step 2, and **what does Step 4 restore**?\n\nThe project directory contains `pyproject.toml` and `uv.lock` before Step 1.",
+    "code_snippets": [
+      {
+        "code": "# Step 1 — inspect what's there\nls -la\n\n# Step 2 — nuke the virtual environment\nrm -rf .venv\n\n# Step 3 — confirm what's left\nls -la\n\n# Step 4 — recreate the environment\nuv sync",
+        "language": "bash",
+        "label": "Terminal session"
+      }
+    ]
+  },
+  {
+    "id": "venv-command-trace-deactivate-packages-01",
+    "topic": "venv-mechanics",
+    "difficulty": "beginner",
+    "format": "command_trace",
+    "prompt": "A developer activates their virtual environment, installs some packages, then deactivates. They are unsure whether deactivating removes the packages they installed.\n\nTrace through the commands below and answer: **after Step 5 (`deactivate`), where do the installed packages exist**, and **what would Step 6 confirm**?",
+    "code_snippets": [
+      {
+        "code": "# Step 1\ncd my-project\n\n# Step 2\nsource .venv/bin/activate\n\n# Step 3\nuv add httpx\n\n# Step 4\npython -c \"import httpx; print(httpx.__version__)\"\n\n# Step 5\ndeactivate\n\n# Step 6\nls .venv/lib/python3.12/site-packages/httpx",
+        "language": "bash",
+        "label": "Terminal session"
+      }
+    ]
+  },
+  {
+    "id": "venv-command-trace-move-venv-01",
+    "topic": "venv-mechanics",
+    "difficulty": "beginner",
+    "format": "command_trace",
+    "prompt": "A developer renames their project folder, then tries to use the existing `.venv` directly. They believe the virtual environment will still work perfectly because the packages are all still on disk.\n\nTrace through the commands below. **Which step is likely to fail or produce unexpected behavior**, and why?",
+    "code_snippets": [
+      {
+        "code": "# Step 1 — rename the project directory\nmv ~/projects/my-app ~/projects/new-app-name\n\n# Step 2 — enter the renamed directory\ncd ~/projects/new-app-name\n\n# Step 3 — try to activate the existing venv\nsource .venv/bin/activate\n\n# Step 4 — check the python interpreter path\nwhich python\n\n# Step 5 — run the app\npython main.py",
+        "language": "bash",
+        "label": "Terminal session"
+      }
+    ]
+  },
+  {
+    "id": "venv-code-critique-activate-in-ci-01",
+    "topic": "venv-mechanics",
+    "difficulty": "beginner",
+    "format": "code_critique",
+    "prompt": "A developer wrote the following GitHub Actions workflow to install dependencies and run tests. They included `source .venv/bin/activate` because they believe uv requires activation to know which environment to install into.\n\n**What is the problem with this workflow**, and how does it reflect a misunderstanding of how uv works?",
+    "code_snippets": [
+      {
+        "code": "name: CI\n\non: [push]\n\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n\n      - name: Install uv\n        uses: astral-sh/setup-uv@v3\n\n      - name: Create virtual environment\n        run: uv venv\n\n      - name: Activate virtual environment\n        run: source .venv/bin/activate\n\n      - name: Install dependencies\n        run: uv sync\n\n      - name: Run tests\n        run: uv run pytest",
+        "language": "yaml",
+        "label": ".github/workflows/ci.yml"
+      }
+    ]
+  },
+  {
+    "id": "venv-code-critique-venv-contents-01",
+    "topic": "venv-mechanics",
+    "difficulty": "beginner",
+    "format": "code_critique",
+    "prompt": "A developer wrote the following `.gitignore` and accompanying comment in their project README. They believe the `.venv` directory holds important source code that should be version-controlled for reproducibility.\n\n**What fundamental misunderstanding does the README comment reveal**, and what is the correct way to ensure reproducible environments?",
+    "code_snippets": [
+      {
+        "code": "# .gitignore\n.env\n__pycache__/\n*.pyc\n*.pyo\ndist/\nbuild/",
+        "language": "gitignore",
+        "label": ".gitignore"
+      },
+      {
+        "code": "## Setup\n\nThis project intentionally commits the `.venv` directory so that all\ndevelopers share the exact same package source code and no one needs\nto reinstall dependencies. Clone the repo and the environment is ready.\n\nDo NOT add `.venv` to `.gitignore` — it contains the dependency source\nfiles that make the project reproducible.",
+        "language": "markdown",
+        "label": "README.md (excerpt)"
+      }
+    ]
+  },
+  {
+    "id": "venv-code-critique-activate-installs-01",
+    "topic": "venv-mechanics",
+    "difficulty": "beginner",
+    "format": "code_critique",
+    "prompt": "A junior developer wrote the following onboarding script for new team members. The comment on line 6 reveals a specific misconception about what `source .venv/bin/activate` does.\n\n**Identify the misconception and explain what `activate` actually does** versus what the developer believes it does.",
+    "code_snippets": [
+      {
+        "code": "#!/bin/bash\n# onboard.sh — run this once after cloning the repo\n\n# Create the virtual environment\nuv venv\n\n# Activate it — this loads all the project dependencies into the environment\nsource .venv/bin/activate\n\n# Confirm everything is installed\npython -c \"import requests, httpx, fastapi; print('All dependencies loaded!')\"\n\necho \"Onboarding complete!\"",
+        "language": "bash",
+        "label": "onboard.sh"
+      }
+    ]
+  },
+  {
+    "id": "venv-code-critique-delete-config-fear-01",
+    "topic": "venv-mechanics",
+    "difficulty": "beginner",
+    "format": "code_critique",
+    "prompt": "A developer wrote a teardown script to reset their Python environment. They deliberately avoid deleting `.venv` out of fear of losing their dependency configuration, and instead try to uninstall packages one by one.\n\n**What is wrong with this approach**, and what does it reveal about a misconception regarding where dependency configuration actually lives?",
+    "code_snippets": [
+      {
+        "code": "#!/bin/bash\n# reset-env.sh\n# WARNING: Do NOT delete .venv — it contains your dependency list.\n# Instead, manually uninstall each package to avoid losing configuration.\n\necho \"Uninstalling packages one by one to preserve .venv config...\"\n\npip uninstall requests -y\npip uninstall httpx -y\npip uninstall fastapi -y\npip uninstall uvicorn -y\npip uninstall pydantic -y\n\necho \"Done. Your dependency configuration has been preserved.\"",
+        "language": "bash",
+        "label": "reset-env.sh"
+      },
+      {
+        "code": "[project]\nname = \"my-api\"\nversion = \"0.1.0\"\nrequires-python = \">=3.12\"\ndependencies = [\n    \"requests>=2.31\",\n    \"httpx>=0.27\",\n    \"fastapi>=0.111\",\n    \"uvicorn>=0.30\",\n    \"pydantic>=2.7\",\n]",
+        "language": "toml",
+        "label": "pyproject.toml"
+      }
+    ]
+  },
+  {
+    "id": "venv-comparison-activate-vs-uv-run-01",
+    "topic": "venv-mechanics",
+    "difficulty": "beginner",
+    "format": "comparison",
+    "prompt": "Two developers on the same project run their test suite differently. Both start from a clean shell with no virtual environment activated.\n\n**Developer A** activates the venv first, then runs pytest directly.\n**Developer B** uses `uv run` without ever activating the venv.\n\nAssuming the environment is already fully synced, **what is the practical difference in behavior between these two approaches**, and is one more reliable than the other for scripting or CI?",
+    "code_snippets": [
+      {
+        "code": "# Developer A\ncd my-project\nsource .venv/bin/activate\npytest tests/",
+        "language": "bash",
+        "label": "Developer A"
+      },
+      {
+        "code": "# Developer B\ncd my-project\nuv run pytest tests/",
+        "language": "bash",
+        "label": "Developer B"
+      }
+    ]
+  },
+  {
+    "id": "venv-comparison-delete-vs-keep-venv-01",
+    "topic": "venv-mechanics",
+    "difficulty": "beginner",
+    "format": "comparison",
+    "prompt": "Two developers encounter a broken virtual environment. They take different approaches to fix it.\n\n**Developer A** carefully tries to repair the `.venv` in place, avoiding deletion because they believe their dependency list is stored inside it.\n**Developer B** simply deletes `.venv` and runs `uv sync`.\n\n**What is the key difference in outcome**, and which approach correctly reflects where dependency configuration actually lives in a uv project?",
+    "code_snippets": [
+      {
+        "code": "# Developer A — tries to repair in place\ncd my-project\npip install --upgrade pip\npip install -r requirements.txt   # exported manually earlier\necho \"Hopefully fixed...\"",
+        "language": "bash",
+        "label": "Developer A"
+      },
+      {
+        "code": "# Developer B — deletes and recreates\ncd my-project\nrm -rf .venv\nuv sync\necho \"Environment fully restored.\"",
+        "language": "bash",
+        "label": "Developer B"
+      }
+    ]
+  },
+  {
+    "id": "venv-comparison-venv-contents-01",
+    "topic": "venv-mechanics",
+    "difficulty": "beginner",
+    "format": "comparison",
+    "prompt": "A developer inspects two directories in their project after running `uv sync`. They are trying to understand what each one contains.\n\n**Directory A** is `.venv/lib/python3.12/site-packages/requests/`.\n**Directory B** is the project root containing `pyproject.toml` and `uv.lock`.\n\n**What does each directory contain**, and if you had to pick only one to back up to recreate your exact environment on a new machine, which would it be and why?",
+    "code_snippets": [
+      {
+        "code": "# Inspecting Directory A\nls .venv/lib/python3.12/site-packages/requests/\n\n# Output:\n# __init__.py   adapters.py   api.py   auth.py\n# certs.py      compat.py     cookies.py   exceptions.py\n# hooks.py      models.py     packages     sessions.py\n# status_codes.py   structures.py   utils.py",
+        "language": "bash",
+        "label": "Directory A — site-packages"
+      },
+      {
+        "code": "# Inspecting Directory B (project root)\nls\n\n# Output:\n# pyproject.toml   uv.lock   src/   tests/   README.md",
+        "language": "bash",
+        "label": "Directory B — project root"
+      }
+    ]
+  },
+  {
+    "id": "venv-comparison-moved-venv-01",
+    "topic": "venv-mechanics",
+    "difficulty": "beginner",
+    "format": "comparison",
+    "prompt": "Two developers clone the same project repository to different local paths. They both want to run the project.\n\n**Developer A** copies a pre-built `.venv` folder from a colleague's machine (at path `/home/alice/projects/api`) into their own checkout (at path `/home/bob/work/api`) and activates it.\n**Developer B** runs `uv sync` in their fresh checkout, which creates a new `.venv` locally.\n\n**What problem is Developer A likely to encounter**, and what does this reveal about the relationship between a `.venv` and the file system path where it was created?",
+    "code_snippets": [
+      {
+        "code": "# Developer A — copies venv from colleague\nscp -r alice@shared-server:/home/alice/projects/api/.venv \\\n    /home/bob/work/api/.venv\ncd /home/bob/work/api\nsource .venv/bin/activate\npython main.py",
+        "language": "bash",
+        "label": "Developer A"
+      },
+      {
+        "code": "# Developer B — lets uv create a fresh venv\ncd /home/bob/work/api\nuv sync\nuv run python main.py",
+        "language": "bash",
+        "label": "Developer B"
+      }
+    ]
+  },
+  {
+    "id": "venv-mental-model-activate-effect-01",
+    "topic": "venv-mechanics",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "**True or false / which is correct?** A developer runs `source .venv/bin/activate` in their terminal. Which of the following best describes what this command actually does?\n\nA) It installs all packages listed in `pyproject.toml` into the `.venv` directory.\nB) It modifies the current shell's `PATH` and `VIRTUAL_ENV` environment variables so that `python` and `pip` resolve to the ones inside `.venv`, without changing any files on disk.\nC) It copies the virtual environment's Python interpreter into the system Python location so scripts can find it.\nD) It registers the virtual environment with uv so that subsequent `uv` commands know which environment to target.",
+    "code_snippets": []
+  },
+  {
+    "id": "venv-mental-model-uv-needs-activation-01",
+    "topic": "venv-mechanics",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "A developer wants to add a new dependency to their project using uv. Which of the following statements is true about whether they need to activate `.venv` first?\n\nA) You must run `source .venv/bin/activate` before `uv add`, otherwise uv will install the package into the system Python.\nB) uv automatically detects and uses the `.venv` in the current project directory without requiring activation; `uv add` works correctly from a plain shell.\nC) uv requires either activation or the `--venv` flag to know which environment to target.\nD) You only need to activate if you are using `uv run`; `uv add` and `uv sync` always use the system Python.",
+    "code_snippets": []
+  },
+  {
+    "id": "venv-mental-model-what-venv-contains-01",
+    "topic": "venv-mechanics",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "A developer is deciding whether to add `.venv` to `.gitignore`. They want to understand what the `.venv` directory actually contains. Which of the following most accurately describes the contents of a `.venv` created by uv?\n\nA) Human-readable Python source files for all installed packages, which are needed to reproduce the environment and should be committed.\nB) Compiled binaries, the Python interpreter (or a symlink to it), executable scripts, and pre-compiled package files in `site-packages` — all of which are platform-specific and regenerable.\nC) A single configuration file that records which packages are installed, similar to `uv.lock`.\nD) Only symbolic links to system-installed packages; no actual files are stored inside `.venv`.",
+    "code_snippets": []
+  },
+  {
+    "id": "venv-mental-model-deactivate-removes-packages-01",
+    "topic": "venv-mechanics",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "After working on a project, a developer runs `deactivate` to exit their virtual environment. They are worried their installed packages might be gone. Which of the following is true?\n\nA) `deactivate` removes all packages installed during the session to keep the environment clean for next time.\nB) `deactivate` only undoes the `PATH` and environment variable changes made by `activate`; all installed packages remain on disk inside `.venv` unchanged.\nC) `deactivate` moves the installed packages to a temporary cache so they can be restored on next activation.\nD) `deactivate` marks the packages as inactive; they are hidden from Python but not deleted until `uv clean` is run.",
+    "code_snippets": []
+  },
+  {
+    "id": "venv-diagnosis-activate-no-packages-01",
+    "topic": "venv-mechanics",
+    "difficulty": "beginner",
+    "format": "diagnosis",
+    "prompt": "A developer clones a project, creates a virtual environment, activates it, and then tries to import a dependency — but gets a `ModuleNotFoundError`.\n\nThey are confused because they activated the virtual environment and assumed that would make the packages available.\n\n**What is the root cause of this error**, and what command should they run to fix it?",
+    "code_snippets": [
+      {
+        "code": "$ git clone https://github.com/example/my-api.git\n$ cd my-api\n$ uv venv\nUsing CPython 3.12.3\nCreating virtual environment at: .venv\nActivate with: source .venv/bin/activate\n\n$ source .venv/bin/activate\n(.venv) $ python -c \"import fastapi\"\nTraceback (most recent call last):\n  File \"<string>\", line 1, in <module>\nModuleNotFoundError: No module named 'fastapi'",
+        "language": "bash",
+        "label": "Terminal session"
+      },
+      {
+        "code": "[project]\nname = \"my-api\"\nversion = \"0.1.0\"\nrequires-python = \">=3.12\"\ndependencies = [\n    \"fastapi>=0.111\",\n    \"uvicorn>=0.30\",\n    \"pydantic>=2.7\",\n]",
+        "language": "toml",
+        "label": "pyproject.toml"
+      }
+    ]
+  },
+  {
+    "id": "venv-diagnosis-moved-project-broken-01",
+    "topic": "venv-mechanics",
+    "difficulty": "beginner",
+    "format": "diagnosis",
+    "prompt": "A developer reorganizes their file system, moving a project folder to a new location. After the move, activating the virtual environment seems to work, but running Python scripts produces errors about the wrong interpreter or missing packages.\n\n**What is the root cause of this breakage**, and what is the correct fix?",
+    "code_snippets": [
+      {
+        "code": "# Before the move — everything works\n$ cd ~/dev/my-api\n$ source .venv/bin/activate\n(.venv) $ python main.py\n# Works fine\n\n# Developer moves the project\n$ deactivate\n$ mv ~/dev/my-api ~/projects/backend/my-api\n\n# After the move — problems appear\n$ cd ~/projects/backend/my-api\n$ source .venv/bin/activate\n(.venv) $ which python\n/home/user/dev/my-api/.venv/bin/python   # <-- old path!\n(.venv) $ python main.py\n/home/user/dev/my-api/.venv/bin/python: bad interpreter: No such file or directory",
+        "language": "bash",
+        "label": "Terminal session"
+      }
+    ]
+  },
+  {
+    "id": "venv-diagnosis-delete-venv-panic-01",
+    "topic": "venv-mechanics",
+    "difficulty": "beginner",
+    "format": "diagnosis",
+    "prompt": "A developer accidentally runs `rm -rf .venv` in their project directory and immediately panics, believing they have lost their project's dependency configuration and will need to manually figure out all the packages again.\n\n**Is their concern justified?** Describe what was actually lost, what survived, and the exact command they need to run to fully restore their working environment.",
+    "code_snippets": [
+      {
+        "code": "$ ls\npyproject.toml  uv.lock  src/  tests/  README.md  .venv/\n\n$ rm -rf .venv\n\n$ ls\npyproject.toml  uv.lock  src/  tests/  README.md\n\n# Developer thinks: \"I've lost everything! How do I know what packages to reinstall?\"",
+        "language": "bash",
+        "label": "Terminal session"
+      },
+      {
+        "code": "[project]\nname = \"my-api\"\nversion = \"0.1.0\"\nrequires-python = \">=3.12\"\ndependencies = [\n    \"fastapi>=0.111\",\n    \"httpx>=0.27\",\n    \"pydantic>=2.7\",\n    \"uvicorn>=0.30\",\n]",
+        "language": "toml",
+        "label": "pyproject.toml"
+      }
+    ]
+  },
+  {
+    "id": "venv-diagnosis-deactivate-thought-uninstall-01",
+    "topic": "venv-mechanics",
+    "difficulty": "beginner",
+    "format": "diagnosis",
+    "prompt": "A developer is switching between two projects and wants to make sure Project A's packages don't interfere with Project B. They activate Project B's venv, do some work, then run `deactivate`. Later they re-activate Project A's venv but find all of Project A's packages are still there — they expected `deactivate` to have cleared them out.\n\n**Why are the packages still present**, and what does `deactivate` actually do to the installed packages in `.venv`?",
+    "code_snippets": [
+      {
+        "code": "# Working on Project B\n$ cd ~/projects/project-b\n$ source .venv/bin/activate\n(.venv-b) $ uv add httpx\n(.venv-b) $ deactivate\n\n# Switch back to Project A\n$ cd ~/projects/project-a\n$ source .venv/bin/activate\n(.venv-a) $ ls .venv/lib/python3.12/site-packages/\n# requests/  fastapi/  pydantic/  ... all still here!\n\n# Developer expected deactivating project-b's venv to have\n# cleared packages, requiring a fresh uv sync here.",
+        "language": "bash",
+        "label": "Terminal session"
+      }
+    ]
+  },
+  {
+    "id": "uv-vs-venv-trace-01",
+    "topic": "uv-vs-base-venvs",
+    "difficulty": "beginner",
+    "format": "command_trace",
+    "prompt": "A developer sets up a project and installs packages using both `uv` and `pip`. Trace through the following commands and identify which step produces behavior that might surprise someone coming from a pure `pip`/`venv` workflow.\n\n```\n# Step 1\nuv init myproject && cd myproject\n\n# Step 2\nuv venv .venv\n\n# Step 3\nsource .venv/bin/activate\n\n# Step 4\npip install httpx\n\n# Step 5\nuv sync\n```\n\nAfter **Step 5**, what is the state of `httpx` in the virtual environment, and why might this surprise the developer?",
+    "code_snippets": [
+      {
+        "code": "# Step 1\nuv init myproject && cd myproject\n\n# Step 2\nuv venv .venv\n\n# Step 3\nsource .venv/bin/activate\n\n# Step 4\npip install httpx\n\n# Step 5\nuv sync",
+        "language": "bash",
+        "label": "Terminal session"
+      }
+    ]
+  },
+  {
+    "id": "uv-vs-venv-trace-02",
+    "topic": "uv-vs-base-venvs",
+    "difficulty": "beginner",
+    "format": "command_trace",
+    "prompt": "A developer already has a `.venv` folder created by `python -m venv` from a previous project setup. They then start using `uv` for the same project. Trace the following commands:\n\n```\n# Step 1\npython -m venv .venv\n\n# Step 2\nsource .venv/bin/activate && pip install flask==3.0.0\n\n# Step 3\n# Developer adds flask as a dependency in pyproject.toml manually\n# and runs:\nuv sync\n\n# Step 4\nuv run python -c \"import flask; print(flask.__version__)\"\n```\n\nAt which step does uv's behavior differ most from what the developer probably expects, and what actually happens?",
+    "code_snippets": [
+      {
+        "code": "# Step 1\npython -m venv .venv\n\n# Step 2\nsource .venv/bin/activate && pip install flask==3.0.0\n\n# Step 3\n# Developer adds flask as a dependency in pyproject.toml manually\n# (uv.lock does not yet exist)\nuv sync\n\n# Step 4\nuv run python -c \"import flask; print(flask.__version__)\"",
+        "language": "bash",
+        "label": "Terminal session"
+      }
+    ]
+  },
+  {
+    "id": "uv-vs-venv-trace-03",
+    "topic": "uv-vs-base-venvs",
+    "difficulty": "beginner",
+    "format": "command_trace",
+    "prompt": "A developer wants to verify that packages installed with `pip` directly into a `uv`-managed venv are visible to `uv`. They run the following sequence:\n\n```\n# Step 1\nuv venv .venv\nsource .venv/bin/activate\n\n# Step 2\npip install boto3\n\n# Step 3\npython -c \"import boto3; print('ok')\"\n\n# Step 4\nuv pip list\n\n# Step 5\ncat uv.lock | grep boto3\n```\n\nWhat does **Step 5** reveal, and what does that mean for reproducibility of this environment on another machine using `uv sync`?",
+    "code_snippets": [
+      {
+        "code": "# Step 1\nuv venv .venv\nsource .venv/bin/activate\n\n# Step 2\npip install boto3\n\n# Step 3\npython -c \"import boto3; print('ok')\"\n\n# Step 4\nuv pip list\n\n# Step 5\ncat uv.lock | grep boto3",
+        "language": "bash",
+        "label": "Terminal session"
+      }
+    ]
+  },
+  {
+    "id": "uv-vs-venv-trace-04",
+    "topic": "uv-vs-base-venvs",
+    "difficulty": "beginner",
+    "format": "command_trace",
+    "prompt": "A developer checks whether a `uv`-created venv can be used with standard Python tooling. They run:\n\n```\n# Step 1\nuv venv .venv\n\n# Step 2\nls .venv/bin/\n\n# Step 3\n.venv/bin/python --version\n\n# Step 4\n.venv/bin/pip install requests\n\n# Step 5\n.venv/bin/python -c \"import requests; print(requests.__version__)\"\n```\n\nAll five steps complete without errors. What does this sequence demonstrate about the compatibility of a `uv`-created venv with standard Python tooling?",
+    "code_snippets": [
+      {
+        "code": "# Step 1\nuv venv .venv\n\n# Step 2\nls .venv/bin/\n\n# Step 3\n.venv/bin/python --version\n\n# Step 4\n.venv/bin/pip install requests\n\n# Step 5\n.venv/bin/python -c \"import requests; print(requests.__version__)\"",
+        "language": "bash",
+        "label": "Terminal session"
+      }
+    ]
+  },
+  {
+    "id": "uv-vs-venv-critique-01",
+    "topic": "uv-vs-base-venvs",
+    "difficulty": "beginner",
+    "format": "code_critique",
+    "prompt": "A developer writes a CI script to set up their Python project environment. They believe this script is equivalent to running `uv sync` because it installs the same packages.\n\nWhat is the critical problem with this approach when the project is later managed with `uv`?",
+    "code_snippets": [
+      {
+        "code": "#!/bin/bash\nset -e\n\n# ci-setup.sh\npython -m venv .venv\nsource .venv/bin/activate\n\n# Install dependencies from requirements file\npip install -r requirements.txt\n\n# Install dev dependencies\npip install pytest black mypy\n\necho \"Environment ready\"",
+        "language": "bash",
+        "label": "ci-setup.sh"
+      },
+      {
+        "code": "[project]\nname = \"myapp\"\nversion = \"0.1.0\"\nrequires-python = \">=3.11\"\ndependencies = [\n    \"fastapi>=0.110.0\",\n    \"sqlalchemy>=2.0.0\",\n    \"pydantic>=2.0.0\",\n]\n\n[tool.uv]\ndev-dependencies = [\n    \"pytest>=8.0.0\",\n    \"black>=24.0.0\",\n    \"mypy>=1.0.0\",\n]",
+        "language": "toml",
+        "label": "pyproject.toml"
+      }
+    ]
+  },
+  {
+    "id": "uv-vs-venv-critique-02",
+    "topic": "uv-vs-base-venvs",
+    "difficulty": "beginner",
+    "format": "code_critique",
+    "prompt": "A developer on a team uses `pip install` to quickly add a package they need for local debugging, then commits their `pyproject.toml` (unchanged) and pushes. They tell their teammate the dependency is available.\n\nReview the workflow below. What is the hidden problem that will affect the teammate when they pull and set up the project?",
+    "code_snippets": [
+      {
+        "code": "# Developer's local session\nuv venv .venv\nsource .venv/bin/activate\n\n# Quick install for debugging — \"I'll add it properly later\"\npip install icecream\n\n# Verify it works\npython -c \"from icecream import ic; ic('works')\"  # OK\n\n# Commit and push\ngit add pyproject.toml uv.lock\ngit commit -m \"add debugging helpers\"\ngit push",
+        "language": "bash",
+        "label": "Developer's terminal"
+      },
+      {
+        "code": "# Teammate's setup after pulling\ngit pull\nuv sync\npython -c \"from icecream import ic; ic('works')\"",
+        "language": "bash",
+        "label": "Teammate's terminal"
+      }
+    ]
+  },
+  {
+    "id": "uv-vs-venv-critique-03",
+    "topic": "uv-vs-base-venvs",
+    "difficulty": "beginner",
+    "format": "code_critique",
+    "prompt": "A developer migrates a legacy project to use `uv`. They already have a `.venv` created by `python -m venv` with all packages installed. They add a `pyproject.toml` and assume `uv` will detect and manage the existing environment automatically without any further steps.\n\nWhat is wrong with this assumption, and what should the developer actually do?",
+    "code_snippets": [
+      {
+        "code": "[project]\nname = \"legacy-api\"\nversion = \"2.1.0\"\nrequires-python = \">=3.10\"\ndependencies = [\n    \"django>=4.2.0\",\n    \"psycopg2-binary>=2.9.0\",\n    \"celery>=5.3.0\",\n    \"redis>=5.0.0\",\n]\n\n[build-system]\nrequires = [\"hatchling\"]\nbuild-backend = \"hatchling.build\"",
+        "language": "toml",
+        "label": "pyproject.toml (newly added)"
+      },
+      {
+        "code": "# Developer's assumption:\n# .venv already exists with all packages from pip install.\n# uv will just use it as-is.\n\n# So they skip running uv sync and go straight to:\nuv run python manage.py runserver",
+        "language": "bash",
+        "label": "Developer's terminal"
+      }
+    ]
+  },
+  {
+    "id": "uv-vs-venv-critique-04",
+    "topic": "uv-vs-base-venvs",
+    "difficulty": "beginner",
+    "format": "code_critique",
+    "prompt": "A developer wants to add a package to their project. They believe that since `uv sync` cleans up stale packages, running `pip install` first and then `uv sync` afterward is a safe workflow that will keep the lockfile up to date.\n\nReview the script below. What is the flaw in this reasoning?",
+    "code_snippets": [
+      {
+        "code": "#!/bin/bash\n# add-package.sh — \"safe\" package addition workflow\n\nsource .venv/bin/activate\n\nPACKAGE=$1\n\necho \"Installing $PACKAGE with pip...\"\npip install \"$PACKAGE\"\n\necho \"Syncing with uv to update lockfile...\"\nuv sync\n\necho \"Done! $PACKAGE is now tracked by uv.\"",
+        "language": "bash",
+        "label": "add-package.sh"
+      }
+    ]
+  },
+  {
+    "id": "uv-vs-venv-comparison-01",
+    "topic": "uv-vs-base-venvs",
+    "difficulty": "beginner",
+    "format": "comparison",
+    "prompt": "Two developers create virtual environments for the same project. **Developer A** uses `python -m venv` and **Developer B** uses `uv venv`.\n\nBoth then install `requests` using `pip install requests` directly into their respective venvs.\n\nCompare the two approaches below. What is an important difference between them when the project is later managed with `uv sync`?",
+    "code_snippets": [
+      {
+        "code": "# Developer A\npython -m venv .venv\nsource .venv/bin/activate\npip install requests\n\n# Later:\nuv sync",
+        "language": "bash",
+        "label": "Developer A — python -m venv"
+      },
+      {
+        "code": "# Developer B\nuv venv .venv\nsource .venv/bin/activate\npip install requests\n\n# Later:\nuv sync",
+        "language": "bash",
+        "label": "Developer B — uv venv"
+      }
+    ]
+  },
+  {
+    "id": "uv-vs-venv-comparison-02",
+    "topic": "uv-vs-base-venvs",
+    "difficulty": "beginner",
+    "format": "comparison",
+    "prompt": "Two developers reproduce a colleague's environment on a fresh machine. **Developer A** uses `python -m venv` plus `pip`, while **Developer B** uses `uv sync`.\n\nBoth approaches appear to produce a working environment. What is the key difference in reliability and reproducibility between the two approaches?",
+    "code_snippets": [
+      {
+        "code": "# Developer A\npython -m venv .venv\nsource .venv/bin/activate\npip install -r requirements.txt",
+        "language": "bash",
+        "label": "Developer A"
+      },
+      {
+        "code": "# Developer B\nuv sync",
+        "language": "bash",
+        "label": "Developer B"
+      },
+      {
+        "code": "# requirements.txt (checked in to repo)\nfastapi\nuvicorn\nsqlalchemy\npydantic",
+        "language": "text",
+        "label": "requirements.txt"
+      },
+      {
+        "code": "# uv.lock (checked in to repo)\n# ... fully pinned dependency tree with hashes ...",
+        "language": "text",
+        "label": "uv.lock (exists in repo)"
+      }
+    ]
+  },
+  {
+    "id": "uv-vs-venv-comparison-03",
+    "topic": "uv-vs-base-venvs",
+    "difficulty": "beginner",
+    "format": "comparison",
+    "prompt": "**Approach A** installs a package using `uv add`, while **Approach B** installs it using `pip install` inside an activated `uv`-managed venv. Both result in the package being importable.\n\nWhat is the critical difference between these two approaches with respect to the project's `uv.lock` file and team reproducibility?",
+    "code_snippets": [
+      {
+        "code": "# Approach A\nuv add httpx",
+        "language": "bash",
+        "label": "Approach A — uv add"
+      },
+      {
+        "code": "# Approach B\nsource .venv/bin/activate\npip install httpx",
+        "language": "bash",
+        "label": "Approach B — pip install"
+      }
+    ]
+  },
+  {
+    "id": "uv-vs-venv-comparison-04",
+    "topic": "uv-vs-base-venvs",
+    "difficulty": "beginner",
+    "format": "comparison",
+    "prompt": "Two teams each run `uv sync` after a new developer joins. **Team A** originally set up the project's `.venv` with `python -m venv` and never ran `uv venv`. **Team B** let `uv` create and manage the `.venv` from the start.\n\nBoth teams have a valid `pyproject.toml` and `uv.lock`. What difference, if any, should the new developers expect when they run `uv sync`?",
+    "code_snippets": [
+      {
+        "code": "# Team A — original setup (done once, long ago)\npython -m venv .venv\nsource .venv/bin/activate\npip install -r requirements.txt\n# (pyproject.toml and uv.lock were added later by another dev)\n\n# New developer joins and runs:\nuv sync",
+        "language": "bash",
+        "label": "Team A"
+      },
+      {
+        "code": "# Team B — original setup\nuv sync  # creates .venv and installs everything\n\n# New developer joins and runs:\nuv sync",
+        "language": "bash",
+        "label": "Team B"
+      }
+    ]
+  },
+  {
+    "id": "uv-vs-venv-mental-01",
+    "topic": "uv-vs-base-venvs",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "A developer runs `pip install pandas` directly inside a `.venv` that was created and is managed by `uv`. They verify the import works. They then run `uv sync` to \"make sure everything is consistent.\"\n\nWhat happens to the `pandas` installation after `uv sync` runs?\n\nA) `uv sync` detects the manually installed package and adds it to `uv.lock` automatically.\nB) `uv sync` leaves `pandas` installed because it does not remove packages not in `uv.lock`.\nC) `uv sync` removes `pandas` because it is not declared in `pyproject.toml` or `uv.lock`, bringing the environment back in sync with the lockfile.\nD) `uv sync` raises an error and refuses to run because it detects a conflict between the venv state and `uv.lock`.",
+    "code_snippets": []
+  },
+  {
+    "id": "uv-vs-venv-mental-02",
+    "topic": "uv-vs-base-venvs",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "A developer has an existing `.venv` folder in their project root that was created by `python -m venv`. They add a `pyproject.toml` with some dependencies and a `[tool.uv]` section. They then run `uv run python app.py` without running `uv sync` first.\n\nWhat does `uv` do with the existing `.venv`?\n\nA) `uv` detects the existing `.venv`, recognises it was created by `python -m venv`, and refuses to use it.\nB) `uv` ignores the existing `.venv` entirely and creates a brand-new one managed by `uv` before running the script.\nC) `uv` automatically upgrades the existing `.venv` in-place so it becomes a fully `uv`-managed environment.\nD) `uv` uses the existing `.venv` as-is and installs any missing dependencies declared in `pyproject.toml` into it, updating `uv.lock` as needed.",
+    "code_snippets": []
+  },
+  {
+    "id": "uv-vs-venv-mental-03",
+    "topic": "uv-vs-base-venvs",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "True or false — and which best explains the reality?\n\nA virtual environment created by `uv venv` has a non-standard internal layout that is incompatible with tools like `pip`, `pytest`, or `black` when they are invoked directly inside the venv.\n\nA) True. `uv venv` uses a proprietary venv layout, so standard tools cannot be used inside it without `uv run` as a wrapper.\nB) True. `uv venv` omits the `site-packages` directory to save space, so `pip install` will fail.\nC) False. `uv venv` produces a standard PEP 405-compliant virtual environment; standard tools work inside it normally.\nD) False, but only on Linux and macOS. On Windows, `uv venv` uses a non-standard layout that breaks `pip`.",
+    "code_snippets": []
+  },
+  {
+    "id": "uv-vs-venv-mental-04",
+    "topic": "uv-vs-base-venvs",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "A developer uses `pip install` inside a `uv`-managed venv to add several packages over the course of a week. At the end of the week, they want teammates to have the exact same environment. They commit `pyproject.toml` and `uv.lock` to git and tell teammates to run `uv sync`.\n\nWhat will happen when a teammate runs `uv sync` on a fresh clone?\n\nA) The teammate's environment will exactly match the original developer's, including all packages installed via `pip install`, because `uv sync` reads the venv state before locking.\nB) The teammate's environment will only contain packages that are declared in `pyproject.toml` and recorded in `uv.lock`; packages added via `pip install` will be absent.\nC) `uv sync` will fail with an error because `uv.lock` is out of sync with the venv.\nD) The teammate's environment will contain all the same packages because `uv.lock` is automatically updated whenever `pip install` is run inside a `uv`-managed venv.",
+    "code_snippets": []
+  },
+  {
+    "id": "uv-vs-venv-diagnosis-01",
+    "topic": "uv-vs-base-venvs",
+    "difficulty": "beginner",
+    "format": "diagnosis",
+    "prompt": "A developer reports the following problem:\n\n> \"I ran `pip install stripe` inside my activated `.venv` (which `uv` created). It worked fine locally — I could import `stripe` and everything. I committed my code, my teammate pulled and ran `uv sync`, but when they try to run the app they get `ModuleNotFoundError: No module named 'stripe'`. I don't understand — we're using the same repo!\"\n\nWhat is the root cause of the teammate's error, and what is the correct way to add `stripe` so that it works for everyone?",
+    "code_snippets": [
+      {
+        "code": "# Developer's local session\nsource .venv/bin/activate\npip install stripe\npython app.py  # works fine\n\ngit add .\ngit commit -m \"add stripe integration\"\ngit push",
+        "language": "bash",
+        "label": "Developer's terminal"
+      },
+      {
+        "code": "# Teammate's session\ngit pull\nuv sync\npython app.py\n# ModuleNotFoundError: No module named 'stripe'",
+        "language": "bash",
+        "label": "Teammate's terminal"
+      }
+    ]
+  },
+  {
+    "id": "uv-vs-venv-diagnosis-02",
+    "topic": "uv-vs-base-venvs",
+    "difficulty": "beginner",
+    "format": "diagnosis",
+    "prompt": "A developer is migrating a project from `python -m venv` to `uv`. They have a `.venv` that was created with `python -m venv` and already has all dependencies installed. They add a `pyproject.toml` and run:\n\n```bash\nuv run pytest\n```\n\nThe tests fail with import errors even though the packages are clearly present when they run `.venv/bin/pip list`.\n\nWhat is the most likely explanation, and what should the developer do to fix it?",
+    "code_snippets": [
+      {
+        "code": "# Existing project structure\n.venv/          # created by: python -m venv .venv\nsrc/\n    myapp/\ntests/\npyproject.toml  # newly added\n# Note: uv.lock does NOT yet exist",
+        "language": "text",
+        "label": "Project structure"
+      },
+      {
+        "code": "[project]\nname = \"myapp\"\nversion = \"0.3.0\"\nrequires-python = \">=3.11\"\ndependencies = [\n    \"fastapi>=0.110.0\",\n    \"sqlalchemy>=2.0.0\",\n]\n\n[tool.uv]\ndev-dependencies = [\n    \"pytest>=8.0.0\",\n]",
+        "language": "toml",
+        "label": "pyproject.toml"
+      },
+      {
+        "code": "uv run pytest\n# ERROR: ...\n# ModuleNotFoundError: No module named 'fastapi'",
+        "language": "bash",
+        "label": "Terminal output"
+      }
+    ]
+  },
+  {
+    "id": "uv-vs-venv-diagnosis-03",
+    "topic": "uv-vs-base-venvs",
+    "difficulty": "beginner",
+    "format": "diagnosis",
+    "prompt": "A developer notices that after running `uv sync`, a package they had installed with `pip` earlier in the week has disappeared from their virtual environment. They are confused because they thought `uv sync` only *adds* missing packages.\n\nThey describe the situation:\n\n> \"I installed `debugpy` with `pip install debugpy` last Tuesday for debugging in VS Code. Today I ran `uv sync` to pull in a new dependency a teammate added, and now `debugpy` is gone. Did `uv sync` delete it?\"\n\nWhat is the correct explanation for why `debugpy` was removed, and what should the developer do instead to keep `debugpy` available without it disappearing?",
+    "code_snippets": [
+      {
+        "code": "[project]\nname = \"webservice\"\nversion = \"1.0.0\"\nrequires-python = \">=3.12\"\ndependencies = [\n    \"fastapi>=0.110.0\",\n    \"httpx>=0.27.0\",\n]\n\n[tool.uv]\ndev-dependencies = [\n    \"pytest>=8.0.0\",\n    \"ruff>=0.4.0\",\n    # debugpy is NOT listed here\n]",
+        "language": "toml",
+        "label": "pyproject.toml"
+      }
+    ]
+  },
+  {
+    "id": "uv-vs-venv-diagnosis-04",
+    "topic": "uv-vs-base-venvs",
+    "difficulty": "beginner",
+    "format": "diagnosis",
+    "prompt": "A developer's new colleague insists that `uv venv` and `python -m venv` produce identical environments, so it doesn't matter which one is used to set up the project. The colleague creates the project venv using `python -m venv .venv` and then attempts to use `uv add` to add dependencies.\n\nThe team later finds inconsistencies in how the project behaves in CI (which uses `uv sync`) versus locally.\n\nWhat is the most important misconception the colleague holds, and what practical problem does it cause in this workflow?",
+    "code_snippets": [
+      {
+        "code": "# Colleague's setup\npython -m venv .venv\nsource .venv/bin/activate\n\n# Add dependencies via uv\nuv add django==5.0.0\nuv add celery==5.4.0\n\n# Run the app locally\npython manage.py runserver",
+        "language": "bash",
+        "label": "Colleague's local setup"
+      },
+      {
+        "code": "# CI pipeline\nsteps:\n  - run: uv sync\n  - run: python manage.py test",
+        "language": "yaml",
+        "label": "CI pipeline"
+      }
+    ]
+  },
+  {
+    "id": "python-version-mgmt-trace-01",
+    "topic": "python-version-management",
+    "difficulty": "beginner",
+    "format": "command_trace",
+    "prompt": "A developer sets up a new project and runs the following commands in order. They expect the project to use Python 3.11 after step 3.\n\nTrace through each command and identify: **which command actually pins the Python version for the project**, and does step 4 confirm what the developer expects?\n\nAssume `uv` is installed but no `.python-version` file exists yet.",
+    "code_snippets": [
+      {
+        "code": "# Step 1\nuv python install 3.11\n\n# Step 2\nmkdir my-project && cd my-project\n\n# Step 3\nuv init\n\n# Step 4\ncat .python-version",
+        "language": "bash",
+        "label": "Terminal session"
+      }
+    ]
+  },
+  {
+    "id": "python-version-mgmt-trace-02",
+    "topic": "python-version-management",
+    "difficulty": "beginner",
+    "format": "command_trace",
+    "prompt": "A developer already uses **pyenv** and has set a global Python version with it. They then run these commands.\n\nAfter all steps complete, which Python interpreter will `uv run python --version` use, and why does the result surprise developers who assume uv always defers to pyenv?\n\nAssume pyenv global is 3.9.18 and uv has 3.12 installed via `uv python install`.",
+    "code_snippets": [
+      {
+        "code": "# Step 1 — already done previously\npyenv global 3.9.18\n\n# Step 2\nmkdir api-service && cd api-service\n\n# Step 3\necho '3.12' > .python-version\n\n# Step 4\nuv venv\n\n# Step 5\nuv run python --version",
+        "language": "bash",
+        "label": "Terminal session"
+      }
+    ]
+  },
+  {
+    "id": "python-version-mgmt-trace-03",
+    "topic": "python-version-management",
+    "difficulty": "beginner",
+    "format": "command_trace",
+    "prompt": "A developer wants to temporarily try Python 3.10 without changing their project setup. They run the following commands.\n\nAfter step 3, does `uv python install 3.10` change the Python version used when the developer types `python` in a new terminal tab? Trace through what each command actually does to the system PATH.",
+    "code_snippets": [
+      {
+        "code": "# Step 1 — check current default\npython --version\n# Output: Python 3.12.3\n\n# Step 2\nuv python install 3.10\n# Output: Installed Python 3.10.14\n\n# Step 3 — open a new terminal tab, then:\npython --version",
+        "language": "bash",
+        "label": "Terminal session"
+      }
+    ]
+  },
+  {
+    "id": "python-version-mgmt-trace-04",
+    "topic": "python-version-management",
+    "difficulty": "beginner",
+    "format": "command_trace",
+    "prompt": "A developer creates a project with a `requires-python` constraint, expecting it to force uv to use exactly Python 3.11.\n\nTrace each command and determine: does `requires-python = \"==3.11\"` in `pyproject.toml` cause `uv venv` to automatically select Python 3.11, or is something else needed?\n\nAssume Python 3.12 is the system default and Python 3.11 is also available via uv.",
+    "code_snippets": [
+      {
+        "code": "# Step 1\nmkdir backend && cd backend\n\n# Step 2 — pyproject.toml already contains:\n# requires-python = \"==3.11\"\nuv init --no-workspace\n\n# Step 3\nuv venv\n# What Python version is the venv created with?\n\n# Step 4\n.venv/bin/python --version",
+        "language": "bash",
+        "label": "Terminal session"
+      },
+      {
+        "code": "[project]\nname = \"backend\"\nversion = \"0.1.0\"\nrequires-python = \"==3.11\"",
+        "language": "toml",
+        "label": "pyproject.toml"
+      }
+    ]
+  },
+  {
+    "id": "python-version-mgmt-critique-01",
+    "topic": "python-version-management",
+    "difficulty": "beginner",
+    "format": "code_critique",
+    "prompt": "A developer writes a CI script to ensure the project always runs with Python 3.11. They believe that setting `requires-python` is sufficient to pin the interpreter version.\n\nWhat is the **non-obvious problem** with this setup? What should the developer add or change to guarantee uv uses Python 3.11 specifically rather than any compatible version?",
+    "code_snippets": [
+      {
+        "code": "[project]\nname = \"data-pipeline\"\nversion = \"2.1.0\"\nrequires-python = \">=3.11\"",
+        "language": "toml",
+        "label": "pyproject.toml"
+      },
+      {
+        "code": "#!/bin/bash\nset -e\n\n# CI setup — assumes Python 3.11 is active\nuv sync\nuv run pytest tests/",
+        "language": "bash",
+        "label": "ci.sh"
+      }
+    ]
+  },
+  {
+    "id": "python-version-mgmt-critique-02",
+    "topic": "python-version-management",
+    "difficulty": "beginner",
+    "format": "code_critique",
+    "prompt": "A developer on a team uses pyenv to manage Python and writes this onboarding script for new teammates. They assume that because pyenv sets the local version, uv will automatically respect it for virtual environment creation.\n\nIdentify the **subtle issue**: under what circumstances will uv NOT use the pyenv-managed Python version, and what would make the script more robust?",
+    "code_snippets": [
+      {
+        "code": "#!/bin/bash\n# onboarding.sh — run once after cloning\nset -e\n\n# Install correct Python via pyenv\npyenv install 3.11.9\npyenv local 3.11.9\n\n# Create virtual environment and install deps\nuv venv\nuv sync\n\necho \"Environment ready! Run: source .venv/bin/activate\"",
+        "language": "bash",
+        "label": "onboarding.sh"
+      },
+      {
+        "code": "3.11.9",
+        "language": "text",
+        "label": ".python-version (written by pyenv local)"
+      }
+    ]
+  },
+  {
+    "id": "python-version-mgmt-critique-03",
+    "topic": "python-version-management",
+    "difficulty": "beginner",
+    "format": "code_critique",
+    "prompt": "A developer wants to share a project where everyone uses Python 3.10. They run `uv python install 3.10` on their machine and commit the project. They believe installing Python via uv is enough to ensure collaborators get the right version.\n\nWhat critical file is **missing from this repository**, and what is the consequence for a collaborator who clones the repo and runs `uv sync`?",
+    "code_snippets": [
+      {
+        "code": "[project]\nname = \"analytics-app\"\nversion = \"0.3.0\"\nrequires-python = \">=3.10\"\ndependencies = [\n    \"pandas>=2.0\",\n    \"matplotlib>=3.7\",\n]",
+        "language": "toml",
+        "label": "pyproject.toml"
+      },
+      {
+        "code": "# .gitignore\n.venv/\n__pycache__/\n*.pyc\n.env",
+        "language": "text",
+        "label": ".gitignore (relevant excerpt)"
+      }
+    ]
+  },
+  {
+    "id": "python-version-mgmt-critique-04",
+    "topic": "python-version-management",
+    "difficulty": "beginner",
+    "format": "code_critique",
+    "prompt": "A developer wants to install Python 3.12 system-wide so all tools on their machine use it. They run the commands below, then check their system Python and are confused by the result.\n\nWhat **false assumption** did the developer make about what `uv python install` does, and why does the final check not show Python 3.12?",
+    "code_snippets": [
+      {
+        "code": "# Developer wants Python 3.12 to be the system default\nuv python install 3.12\n\n# Verify it worked\npython --version\n# Output: Python 3.10.12  <-- developer is confused",
+        "language": "bash",
+        "label": "Terminal session"
+      }
+    ]
+  },
+  {
+    "id": "python-version-mgmt-comparison-01",
+    "topic": "python-version-management",
+    "difficulty": "beginner",
+    "format": "comparison",
+    "prompt": "Two developers set up the same project but use different approaches to specify the Python version. Both run `uv sync` afterwards.\n\n**Developer A** uses a `.python-version` file.\n**Developer B** sets `requires-python` in `pyproject.toml`.\n\nWhat is the **key behavioral difference** between these two approaches when uv creates a virtual environment? Which one guarantees a specific Python minor version is used, and which one only constrains compatibility?",
+    "code_snippets": [
+      {
+        "code": "3.11",
+        "language": "text",
+        "label": "Developer A — .python-version"
+      },
+      {
+        "code": "[project]\nname = \"web-api\"\nversion = \"1.0.0\"\nrequires-python = \">=3.11\"",
+        "language": "toml",
+        "label": "Developer B — pyproject.toml"
+      }
+    ]
+  },
+  {
+    "id": "python-version-mgmt-comparison-02",
+    "topic": "python-version-management",
+    "difficulty": "beginner",
+    "format": "comparison",
+    "prompt": "Two developers install a Python version for use in their project. They use different tools but achieve seemingly equivalent results.\n\n**Developer A** uses pyenv.\n**Developer B** uses uv.\n\nWhat is the **most important difference** in where each tool stores the Python installation, and does either installation affect the system `python` command available in a new terminal?",
+    "code_snippets": [
+      {
+        "code": "# Developer A\npyenv install 3.11.9\npyenv local 3.11.9\npython --version\n# Output: Python 3.11.9",
+        "language": "bash",
+        "label": "Developer A — using pyenv"
+      },
+      {
+        "code": "# Developer B\nuv python install 3.11\nuv python pin 3.11\npython --version\n# Output: ???",
+        "language": "bash",
+        "label": "Developer B — using uv"
+      }
+    ]
+  },
+  {
+    "id": "python-version-mgmt-comparison-03",
+    "topic": "python-version-management",
+    "difficulty": "beginner",
+    "format": "comparison",
+    "prompt": "Two developers each write a `.python-version` file in their project root. One uses pyenv to create it; the other uses uv.\n\nBoth files contain the same content: `3.11`.\n\nWhat is the **practical difference** in how each tool reads this file, and can both tools coexist reading the same `.python-version` file without conflict?",
+    "code_snippets": [
+      {
+        "code": "# Developer A creates the file via pyenv\npyenv local 3.11\ncat .python-version\n# Output: 3.11",
+        "language": "bash",
+        "label": "Developer A — pyenv"
+      },
+      {
+        "code": "# Developer B creates the file via uv\nuv python pin 3.11\ncat .python-version\n# Output: 3.11",
+        "language": "bash",
+        "label": "Developer B — uv"
+      }
+    ]
+  },
+  {
+    "id": "python-version-mgmt-comparison-04",
+    "topic": "python-version-management",
+    "difficulty": "beginner",
+    "format": "comparison",
+    "prompt": "Two projects handle Python version selection differently. A developer moves between these two project directories and runs `uv run python --version` in each.\n\nWhat version will uv select in **Project A** vs **Project B**, and which selection mechanism takes precedence when both signals are present in the same project?",
+    "code_snippets": [
+      {
+        "code": "# Project A structure\nmy-project-a/\n  pyproject.toml       # requires-python = \">=3.10\"\n  .python-version      # contains: 3.11\n  src/",
+        "language": "text",
+        "label": "Project A — has both signals"
+      },
+      {
+        "code": "# Project B structure\nmy-project-b/\n  pyproject.toml       # requires-python = \">=3.10\"\n  src/\n# No .python-version file present",
+        "language": "text",
+        "label": "Project B — only pyproject.toml"
+      }
+    ]
+  },
+  {
+    "id": "python-version-mgmt-mental-01",
+    "topic": "python-version-management",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "A developer runs `uv python install 3.12` on their laptop. They then open a new terminal and type `python --version`.\n\nWhich of the following best describes what happens?\n\nA) The system `python` command now points to Python 3.12 because uv updated the PATH.\nB) The `python` command still points to whatever Python was default before — uv installs Python into its own managed directory, not the system PATH.\nC) The `python` command errors because uv's Python and the system Python conflict.\nD) `uv python install` automatically creates a shim in `/usr/local/bin/python` that points to the new version.",
+    "code_snippets": []
+  },
+  {
+    "id": "python-version-mgmt-mental-02",
+    "topic": "python-version-management",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "A developer has both **pyenv** and **uv** installed. They are worried the two tools will conflict and decide to uninstall pyenv before using uv.\n\nWhich of the following statements is most accurate about using pyenv and uv together?\n\nA) uv and pyenv conflict because both try to write shims to the same directory in PATH, causing unpredictable Python version selection.\nB) uv and pyenv can coexist; uv respects the `.python-version` file and can find Python interpreters managed by pyenv, so there is no need to uninstall either tool.\nC) uv ignores any Python installed by pyenv and only uses its own downloaded interpreters, so pyenv is useless once uv is installed.\nD) pyenv must be uninstalled before running `uv venv` or the virtual environment will silently use the wrong interpreter.",
+    "code_snippets": []
+  },
+  {
+    "id": "python-version-mgmt-mental-03",
+    "topic": "python-version-management",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "A developer sets `requires-python = \">=3.11\"` in their `pyproject.toml`. Their machine has Python 3.12 as the system default and Python 3.11 available via uv.\n\nTrue or false — and which answer below is correct?\n\nA) **True** — `requires-python = \">=3.11\"` pins the project to Python 3.11 specifically; uv will always select 3.11 for this project.\nB) **False** — `requires-python` only declares a compatibility constraint. uv will use the best available Python that satisfies it (likely 3.12), not necessarily 3.11.\nC) **True** — uv reads `requires-python` as a minimum and always selects that minimum version to ensure maximum compatibility.\nD) **False** — `requires-python` is ignored by uv entirely; it is only used by pip and setuptools.",
+    "code_snippets": []
+  },
+  {
+    "id": "python-version-mgmt-mental-04",
+    "topic": "python-version-management",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "A developer has no Python installed on a fresh machine (only uv is installed). They create a new project and run `uv run python --version` without installing Python first.\n\nWhich of the following best describes what uv does?\n\nA) The command fails with a fatal error because uv always requires a system Python to be present.\nB) uv detects that no suitable Python is available and automatically downloads and uses a managed Python interpreter to fulfill the request.\nC) uv falls back to using the system `python3` binary found in PATH, and errors if that is also missing.\nD) uv uses a bundled Python 3.8 that ships inside the uv binary itself as a fallback.",
+    "code_snippets": []
+  },
+  {
+    "id": "python-version-mgmt-diagnosis-01",
+    "topic": "python-version-management",
+    "difficulty": "beginner",
+    "format": "diagnosis",
+    "prompt": "A developer clones a repository onto a new machine. The project has a `.python-version` file containing `3.11` and a `pyproject.toml` with `requires-python = \">=3.11\"`. They run `uv sync` and see this error:\n\n```\nNo interpreter found for Python 3.11 in managed installations or search path\n```\n\nThe developer is confused — they thought uv always uses the system Python as a fallback.\n\n**What is the most likely cause of this error, and what is the correct fix?**",
+    "code_snippets": [
+      {
+        "code": "# Contents of .python-version\n3.11",
+        "language": "text",
+        "label": ".python-version"
+      },
+      {
+        "code": "$ uv sync\nerror: No interpreter found for Python 3.11 in managed installations or search path",
+        "language": "bash",
+        "label": "Terminal output"
+      }
+    ]
+  },
+  {
+    "id": "python-version-mgmt-diagnosis-02",
+    "topic": "python-version-management",
+    "difficulty": "beginner",
+    "format": "diagnosis",
+    "prompt": "A developer uses **pyenv** to manage Python on their machine. Their project's `.python-version` file was created by `pyenv local 3.10.14`. When they run `uv venv`, they notice the virtual environment is created with Python 3.12 instead of 3.10.\n\nThey check:\n- `python --version` → `Python 3.10.14` (pyenv is active)\n- `.python-version` → `3.10.14` (set by pyenv)\n- `uv venv` → creates venv with Python 3.12\n\n**What is the most likely explanation for why uv ignored the `.python-version` file and used 3.12?**",
+    "code_snippets": [
+      {
+        "code": "3.10.14",
+        "language": "text",
+        "label": ".python-version"
+      },
+      {
+        "code": "$ uv venv\nUsing CPython 3.12.3\nCreating virtual environment at: .venv\nActivate with: source .venv/bin/activate",
+        "language": "bash",
+        "label": "Terminal output"
+      }
+    ]
+  },
+  {
+    "id": "python-version-mgmt-diagnosis-03",
+    "topic": "python-version-management",
+    "difficulty": "beginner",
+    "format": "diagnosis",
+    "prompt": "A developer runs `uv python install 3.11` and then expects to be able to call `python3.11` from any directory in their terminal. They test it immediately after installation and get a `command not found` error.\n\nThey did not add anything to their shell configuration file.\n\n**What is the developer's false assumption, and what must they do to invoke the uv-managed Python 3.11 from the command line outside of a uv project?**",
+    "code_snippets": [
+      {
+        "code": "$ uv python install 3.11\nInstalled Python 3.11.9\n\n$ python3.11 --version\nbash: python3.11: command not found",
+        "language": "bash",
+        "label": "Terminal session"
+      }
+    ]
+  },
+  {
+    "id": "python-version-mgmt-diagnosis-04",
+    "topic": "python-version-management",
+    "difficulty": "beginner",
+    "format": "diagnosis",
+    "prompt": "A developer wants all team members to use Python 3.10 exactly. They add `requires-python = \"==3.10\"` to `pyproject.toml` and commit it. A teammate with Python 3.10.8 installed runs `uv sync` successfully, but another teammate with only Python 3.11 available gets a resolution error.\n\nThe second teammate argues they should just run `uv python install 3.10` and everything will work. The first teammate insists that `requires-python` alone should have forced uv to download Python 3.10 automatically.\n\n**Who is correct, and what does uv actually do when `requires-python` cannot be satisfied by any available interpreter?**",
+    "code_snippets": [
+      {
+        "code": "[project]\nname = \"legacy-service\"\nversion = \"0.9.0\"\nrequires-python = \"==3.10\"",
+        "language": "toml",
+        "label": "pyproject.toml"
+      },
+      {
+        "code": "# Teammate 2's machine — only Python 3.11 installed\n$ uv sync\nerror: No interpreter found for Python ==3.10 in managed installations or search path",
+        "language": "bash",
+        "label": "Teammate 2's terminal"
+      }
+    ]
+  },
+  {
+    "id": "command-trace-uv-add-no-sync-needed-01",
+    "topic": "day-to-day-workflow",
+    "difficulty": "beginner",
+    "format": "command_trace",
+    "prompt": "A developer starts a new project and runs the following commands in order. They expect `requests` to be importable in their virtual environment after step 3.\n\nTrace through each command and identify: **does the developer need to run `uv sync` after step 3 to be able to import `requests`?** Explain what each command actually does to the project state.\n\n1. `uv init myproject && cd myproject`\n2. `uv venv`\n3. `uv add requests`\n4. (developer opens Python and tries `import requests`)",
+    "code_snippets": [
+      {
+        "code": "$ uv init myproject && cd myproject\n$ uv venv\nUsing Python 3.12.3\nCreating virtual environment at: .venv\n$ uv add requests\nResolved 5 packages in 230ms\nPrepared 5 packages in 1.2s\nInstalled 5 packages in 400ms\n + certifi==2024.2.2\n + charset-normalizer==3.3.2\n + idna==3.7\n + requests==2.31.0\n + urllib3==2.2.1",
+        "language": "bash",
+        "label": "Terminal session"
+      }
+    ]
+  },
+  {
+    "id": "command-trace-uv-remove-still-importable-01",
+    "topic": "day-to-day-workflow",
+    "difficulty": "beginner",
+    "format": "command_trace",
+    "prompt": "A developer wants to remove `httpx` from their project. They run `uv remove httpx` and see output like the one below. A teammate says \"wait, you still need to run `uv sync` to actually uninstall it from `.venv`\". \n\nIs the teammate correct? Trace through what `uv remove httpx` actually does to both `pyproject.toml` and `.venv`, and describe the final state of the environment.",
+    "code_snippets": [
+      {
+        "code": "$ uv remove httpx\nResolved 4 packages in 180ms\nUninstalled 6 packages in 310ms\n - anyio==4.3.0\n - certifi==2024.2.2\n - h11==0.14.0\n - httpcore==1.0.5\n - httpx==0.27.0\n - sniffio==1.3.1\nUpdated pyproject.toml",
+        "language": "bash",
+        "label": "Terminal"
+      }
+    ]
+  },
+  {
+    "id": "command-trace-uv-add-existing-package-01",
+    "topic": "day-to-day-workflow",
+    "difficulty": "beginner",
+    "format": "command_trace",
+    "prompt": "A developer already has `flask==3.0.2` installed in their project. They run `uv add flask` again without specifying a version. They assume it's a no-op because the package is already installed.\n\nTrace through the commands below and identify: **what does `uv add flask` actually do** when `flask` is already a listed dependency? Does it skip processing, update the lockfile, re-resolve dependencies, or something else?",
+    "code_snippets": [
+      {
+        "code": "$ cat pyproject.toml\n[project]\nname = \"myapp\"\nversion = \"0.1.0\"\ndependencies = [\n    \"flask>=3.0.2\",\n]\n\n$ uv add flask\nResolved 9 packages in 620ms\nAudited 9 packages in 0.12ms",
+        "language": "bash",
+        "label": "Terminal"
+      }
+    ]
+  },
+  {
+    "id": "command-trace-uv-run-no-venv-01",
+    "topic": "day-to-day-workflow",
+    "difficulty": "beginner",
+    "format": "command_trace",
+    "prompt": "A developer clones a project repo that has a `pyproject.toml` and `uv.lock` but **no `.venv` directory**. They want to quickly start their FastAPI server and run the following command without first running `uv sync` or `uv venv`.\n\nTrace through what happens. Does `uv run` fall back to the system Python? Does it error out? Does it create a virtual environment automatically? What is the final state after the command?",
+    "code_snippets": [
+      {
+        "code": "$ ls\npyproject.toml  uv.lock  main.py\n\n$ uv run uvicorn main:app --reload",
+        "language": "bash",
+        "label": "Terminal"
+      },
+      {
+        "code": "[project]\nname = \"myapi\"\nversion = \"0.1.0\"\ndependencies = [\n    \"fastapi>=0.110.0\",\n    \"uvicorn>=0.29.0\",\n]",
+        "language": "toml",
+        "label": "pyproject.toml"
+      }
+    ]
+  },
+  {
+    "id": "code-critique-pip-install-not-in-pyproject-01",
+    "topic": "day-to-day-workflow",
+    "difficulty": "beginner",
+    "format": "code_critique",
+    "prompt": "A developer sets up a project and installs all dependencies using the workflow below. They commit `pyproject.toml` and `uv.lock` to version control, confident that a teammate can reproduce the environment exactly.\n\n**What is wrong with this workflow?** Will a teammate who runs `uv sync` after cloning get the same packages? Identify the specific problem and explain what the developer should have done instead.",
+    "code_snippets": [
+      {
+        "code": "[project]\nname = \"data-pipeline\"\nversion = \"0.1.0\"\ndependencies = [\n    \"pandas>=2.2.0\",\n]",
+        "language": "toml",
+        "label": "pyproject.toml"
+      },
+      {
+        "code": "$ uv venv\n$ uv pip install pandas numpy scipy matplotlib\n$ uv pip install scikit-learn\n# Now committing...\n$ git add pyproject.toml uv.lock\n$ git commit -m \"Add data science dependencies\"",
+        "language": "bash",
+        "label": "Developer's terminal session"
+      }
+    ]
+  },
+  {
+    "id": "code-critique-uv-run-vs-activate-path-01",
+    "topic": "day-to-day-workflow",
+    "difficulty": "beginner",
+    "format": "code_critique",
+    "prompt": "Two developers on the same team use different workflows to run their project's test suite. Their project uses `pytest` as a dev dependency managed by uv. Review both approaches below.\n\n**Is there a meaningful difference between these two workflows?** Identify any scenario where **Developer B**'s approach could silently use a different Python environment than expected, while **Developer A**'s approach would not.",
+    "code_snippets": [
+      {
+        "code": "# Developer A\n$ uv run pytest tests/",
+        "language": "bash",
+        "label": "Developer A"
+      },
+      {
+        "code": "# Developer B\n$ source .venv/bin/activate\n(myproject) $ pytest tests/",
+        "language": "bash",
+        "label": "Developer B"
+      }
+    ]
+  },
+  {
+    "id": "code-critique-uv-add-upgrade-not-noop-01",
+    "topic": "day-to-day-workflow",
+    "difficulty": "beginner",
+    "format": "code_critique",
+    "prompt": "A developer checks their `pyproject.toml` and sees `pydantic>=2.0.0` is already listed. They want to add `pydantic` to a fresh clone to make sure it's in the dependencies, so they run `uv add pydantic`.\n\nReview the script below. The developer comments that \"running `uv add` on an existing dep is safe and skips everything since it's already there\". **Is this comment accurate?** What does `uv add pydantic` actually do to the project, and why might the outcome differ from what the developer expects?",
+    "code_snippets": [
+      {
+        "code": "[project]\nname = \"myservice\"\nversion = \"0.1.0\"\ndependencies = [\n    \"pydantic>=2.0.0\",\n    \"fastapi>=0.110.0\",\n]",
+        "language": "toml",
+        "label": "pyproject.toml (before)"
+      },
+      {
+        "code": "# Developer's assumption: \"pydantic is already listed, so this is a no-op\"\n$ uv add pydantic\n# Expected: nothing changes\n# Actual result?",
+        "language": "bash",
+        "label": "Terminal"
+      }
+    ]
+  },
+  {
+    "id": "code-critique-uv-pip-vs-uv-add-ci-01",
+    "topic": "day-to-day-workflow",
+    "difficulty": "beginner",
+    "format": "code_critique",
+    "prompt": "A developer writes the following CI script to install project dependencies and run tests. They believe this approach is equivalent to how they manage dependencies locally with `uv add`.\n\n**Identify the problem** with using `uv pip install` in this context. Will this CI script correctly reflect the project's declared dependencies from `pyproject.toml`? What should they use instead?",
+    "code_snippets": [
+      {
+        "code": "name: CI\n\non: [push]\n\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: astral-sh/setup-uv@v4\n      - name: Install dependencies\n        run: |\n          uv venv\n          uv pip install requests sqlalchemy alembic celery\n      - name: Run tests\n        run: uv run pytest tests/",
+        "language": "yaml",
+        "label": ".github/workflows/ci.yml"
+      },
+      {
+        "code": "[project]\nname = \"backend\"\nversion = \"0.1.0\"\ndependencies = [\n    \"requests>=2.31.0\",\n    \"sqlalchemy>=2.0.0\",\n    \"alembic>=1.13.0\",\n    \"celery>=5.3.0\",\n    \"redis>=5.0.0\",\n]",
+        "language": "toml",
+        "label": "pyproject.toml"
+      }
+    ]
+  },
+  {
+    "id": "comparison-uv-add-vs-pip-install-01",
+    "topic": "day-to-day-workflow",
+    "difficulty": "beginner",
+    "format": "comparison",
+    "prompt": "Two developers add a new dependency to their project in different ways. Both end up with `sqlalchemy` importable in their virtual environment right away.\n\n**What is the key difference** between these two approaches? Focus on what each command does to `pyproject.toml`, `uv.lock`, and the reproducibility of the environment for teammates.",
+    "code_snippets": [
+      {
+        "code": "# Approach A\n$ uv add sqlalchemy",
+        "language": "bash",
+        "label": "Approach A"
+      },
+      {
+        "code": "# Approach B\n$ uv pip install sqlalchemy",
+        "language": "bash",
+        "label": "Approach B"
+      }
+    ]
+  },
+  {
+    "id": "comparison-uv-run-vs-activate-python-01",
+    "topic": "day-to-day-workflow",
+    "difficulty": "beginner",
+    "format": "comparison",
+    "prompt": "A developer uses two different workflows on different days to run the same Python script in their uv-managed project.\n\n**In what important way can these two approaches behave differently?** Consider what happens when `.venv` does not exist, when `PATH` is misconfigured, or when the project has a `python` version constraint in `pyproject.toml`.",
+    "code_snippets": [
+      {
+        "code": "# Approach A — using uv run\n$ uv run python scripts/migrate.py",
+        "language": "bash",
+        "label": "Approach A"
+      },
+      {
+        "code": "# Approach B — activating the venv manually\n$ source .venv/bin/activate\n$ python scripts/migrate.py",
+        "language": "bash",
+        "label": "Approach B"
+      }
+    ]
+  },
+  {
+    "id": "comparison-uv-remove-vs-pip-uninstall-01",
+    "topic": "day-to-day-workflow",
+    "difficulty": "beginner",
+    "format": "comparison",
+    "prompt": "A developer wants to remove `celery` from their project and tries both approaches on separate occasions.\n\n**Describe the difference in outcome** between these two commands. Which one modifies `pyproject.toml` and `uv.lock`? Which one also removes dependent packages that are no longer needed? What happens the next time `uv sync` is run in each case?",
+    "code_snippets": [
+      {
+        "code": "# Approach A\n$ uv remove celery",
+        "language": "bash",
+        "label": "Approach A"
+      },
+      {
+        "code": "# Approach B\n$ uv pip uninstall celery",
+        "language": "bash",
+        "label": "Approach B"
+      }
+    ]
+  },
+  {
+    "id": "comparison-uv-sync-frozen-vs-default-01",
+    "topic": "day-to-day-workflow",
+    "difficulty": "beginner",
+    "format": "comparison",
+    "prompt": "A team lead shows two ways to install from the lockfile in a CI pipeline. They want the CI to fail rather than silently update the lockfile if `pyproject.toml` and `uv.lock` are out of sync.\n\n**Which approach correctly achieves this goal, and why?** Explain what each command does when the lockfile is stale relative to `pyproject.toml`.",
+    "code_snippets": [
+      {
+        "code": "# Approach A — used in CI\n$ uv sync --frozen",
+        "language": "bash",
+        "label": "Approach A"
+      },
+      {
+        "code": "# Approach B — used in CI\n$ uv sync --locked",
+        "language": "bash",
+        "label": "Approach B"
+      }
+    ]
+  },
+  {
+    "id": "mental-model-uv-add-installs-immediately-01",
+    "topic": "day-to-day-workflow",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "A developer runs `uv add pandas` in a project that already has a `.venv`. They then immediately open Python and run `import pandas`.\n\n**True or false — which statement best describes what `uv add` does?**\n\nA) `uv add` only updates `pyproject.toml`; you must separately run `uv sync` to actually install the package into `.venv`.\n\nB) `uv add` updates `pyproject.toml`, re-resolves the lockfile, and installs the package into `.venv` all in one step — no separate `uv sync` needed.\n\nC) `uv add` updates `pyproject.toml` and `uv.lock` but does not touch `.venv`; the package is available only after reactivating the environment.\n\nD) `uv add` installs the package into `.venv` first, then updates `pyproject.toml` as a record-keeping step.",
+    "code_snippets": []
+  },
+  {
+    "id": "mental-model-uv-pip-install-no-pyproject-01",
+    "topic": "day-to-day-workflow",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "A developer installs a package with `uv pip install boto3` to use in their uv-managed project. They assume this is equivalent to `uv add boto3` for all practical purposes.\n\n**Which of the following is TRUE about `uv pip install boto3`?**\n\nA) It installs `boto3` into `.venv` AND adds it to `pyproject.toml` and `uv.lock`, just like `uv add`.\n\nB) It installs `boto3` into `.venv` but does NOT add it to `pyproject.toml` or `uv.lock`, so teammates won't get it when they run `uv sync`.\n\nC) It behaves identically to `uv add boto3` because uv automatically syncs `pyproject.toml` after any installation.\n\nD) It refuses to run if a `pyproject.toml` exists, requiring you to use `uv add` instead.",
+    "code_snippets": []
+  },
+  {
+    "id": "mental-model-uv-run-no-venv-fallback-01",
+    "topic": "day-to-day-workflow",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "A developer deletes their `.venv` folder by accident and then runs `uv run python -c \"import fastapi; print('ok')\"` without recreating it.\n\n**What does `uv run` do in this situation?**\n\nA) It falls back to the system Python, so the command may fail if `fastapi` is not installed system-wide.\n\nB) It errors immediately with a message saying \".venv not found\" and requires you to run `uv venv` first.\n\nC) It automatically creates a new `.venv`, syncs the project's dependencies from `uv.lock`, and then runs the command.\n\nD) It runs the command using the system Python but prints a warning that the virtual environment is missing.",
+    "code_snippets": []
+  },
+  {
+    "id": "mental-model-uv-remove-immediate-uninstall-01",
+    "topic": "day-to-day-workflow",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "A developer runs `uv remove numpy` to clean up their project. A teammate claims: \"`uv remove` only edits `pyproject.toml` — you still need to run `uv sync` afterward to actually remove numpy from `.venv`.\"\n\n**Is the teammate's claim correct? Which answer best describes what `uv remove` does?**\n\nA) The teammate is correct. `uv remove` only edits `pyproject.toml`; the package stays in `.venv` until you manually run `uv sync`.\n\nB) The teammate is wrong. `uv remove` updates `pyproject.toml`, updates `uv.lock`, and uninstalls the package (plus any now-unused dependencies) from `.venv` immediately.\n\nC) The teammate is partially right. `uv remove` updates `pyproject.toml` and `uv.lock` immediately but leaves `.venv` untouched until the next time any `uv` command runs.\n\nD) The teammate is wrong, but only because `uv remove` doesn't touch `pyproject.toml` — it only removes the package from `.venv`.",
+    "code_snippets": []
+  },
+  {
+    "id": "diagnosis-pip-install-missing-from-lockfile-01",
+    "topic": "day-to-day-workflow",
+    "difficulty": "beginner",
+    "format": "diagnosis",
+    "prompt": "A developer's app works perfectly on their laptop. They push to a staging server where a teammate runs `uv sync` to set up the environment. On staging, the app crashes with:\n\n```\nModuleNotFoundError: No module named 'redis'\n```\n\nThe original developer checks their local `.venv` and confirms `redis` is installed there. They also confirm `pyproject.toml` and `uv.lock` are up-to-date in the repo.\n\n**What is the most likely cause of this discrepancy, and how should it be fixed?**",
+    "code_snippets": [
+      {
+        "code": "[project]\nname = \"task-queue\"\nversion = \"0.1.0\"\ndependencies = [\n    \"celery>=5.3.0\",\n]",
+        "language": "toml",
+        "label": "pyproject.toml on staging"
+      },
+      {
+        "code": "# From the original developer's shell history\n$ uv add celery\n$ uv pip install redis\n$ git add pyproject.toml uv.lock\n$ git commit -m \"Add celery and redis\"",
+        "language": "bash",
+        "label": "Developer's local shell history"
+      }
+    ]
+  },
+  {
+    "id": "diagnosis-uv-run-wrong-python-01",
+    "topic": "day-to-day-workflow",
+    "difficulty": "beginner",
+    "format": "diagnosis",
+    "prompt": "A developer activates their virtual environment and runs their script, but gets an unexpected `ImportError` for a package they're sure is installed. They check with `pip list` inside the activated env and the package is there.\n\nThey then try running the same script with `uv run` and it works fine. **What is the most likely explanation for why activating the venv and running directly produced an `ImportError`, while `uv run` succeeded?**",
+    "code_snippets": [
+      {
+        "code": "$ source .venv/bin/activate\n(myproject) $ python app/server.py\nTraceback (most recent call last):\n  File \"app/server.py\", line 3, in <module>\n    import pydantic\nModuleNotFoundError: No module named 'pydantic'\n\n(myproject) $ pip list | grep pydantic\npydantic                 2.7.0\n\n# Then trying uv run:\n$ deactivate\n$ uv run python app/server.py\n# Works fine",
+        "language": "bash",
+        "label": "Terminal session"
+      },
+      {
+        "code": "which python\n# Returns: /usr/bin/python  (NOT .venv/bin/python)",
+        "language": "bash",
+        "label": "Hint from developer's shell"
+      }
+    ]
+  },
+  {
+    "id": "diagnosis-uv-add-stale-lock-not-updated-manually-01",
+    "topic": "day-to-day-workflow",
+    "difficulty": "beginner",
+    "format": "diagnosis",
+    "prompt": "A developer edits `pyproject.toml` manually to add a new dependency, then immediately runs `uv sync` to install it. They see the following output and are confused — the new package doesn't seem to be installed.\n\n**What went wrong, and what should the developer do instead of (or in addition to) manually editing `pyproject.toml`?**",
+    "code_snippets": [
+      {
+        "code": "[project]\nname = \"webapp\"\nversion = \"0.1.0\"\ndependencies = [\n    \"flask>=3.0.2\",\n    \"sqlalchemy>=2.0.0\",\n    \"httpx>=0.27.0\",  # <-- manually added\n]",
+        "language": "toml",
+        "label": "pyproject.toml (manually edited)"
+      },
+      {
+        "code": "$ uv sync\nResolved 12 packages in 310ms\nInstalled 3 packages in 200ms\n + httpx==0.27.0\n + httpcore==1.0.5\n + h11==0.14.0",
+        "language": "bash",
+        "label": "Terminal — wait, it actually did install..."
+      },
+      {
+        "code": "# Developer's confusion: they thought editing pyproject.toml alone\n# would update uv.lock immediately, and that uv sync was therefore\n# unnecessary. They were surprised to see uv sync install anything at all.\n#\n# Question: what actually updated uv.lock in this workflow?",
+        "language": "bash",
+        "label": "Developer's note"
+      }
+    ]
+  },
+  {
+    "id": "diagnosis-uv-remove-no-sync-still-importable-01",
+    "topic": "day-to-day-workflow",
+    "difficulty": "beginner",
+    "format": "diagnosis",
+    "prompt": "A developer removes a package from their project with `uv remove requests` and sees success output. A few minutes later, a colleague on the same machine (sharing the same project directory) runs a Python script and is surprised that `import requests` still works.\n\nReview the session below and **explain why `import requests` could still succeed after `uv remove requests` was run**, and under what circumstances this confusion could arise.",
+    "code_snippets": [
+      {
+        "code": "# Developer A removes the package\n$ uv remove requests\nResolved 3 packages in 150ms\nUninstalled 5 packages in 200ms\n - certifi==2024.2.2\n - charset-normalizer==3.3.2\n - idna==3.7\n - requests==2.31.0\n - urllib3==2.2.1\nUpdated pyproject.toml",
+        "language": "bash",
+        "label": "Developer A's terminal"
+      },
+      {
+        "code": "# Developer B (same machine, different terminal, activated a different venv)\n$ source ~/other-project/.venv/bin/activate\n(other-project) $ python -c \"import requests; print(requests.__version__)\"\n2.31.0",
+        "language": "bash",
+        "label": "Developer B's terminal"
+      }
+    ]
+  },
+  {
+    "id": "env-drift-command-trace-01",
+    "topic": "environment-drift",
+    "difficulty": "beginner",
+    "format": "command_trace",
+    "prompt": "A developer runs the following sequence of commands in their project directory. The project uses `uv` for dependency management.\n\nTrace through each command and answer: **after step 5**, does the virtual environment match `uv.lock`? What happened that the developer may not have expected?\n\nConsider whether `uv sync` after a `pip install` removes or keeps the manually installed package.",
+    "code_snippets": [
+      {
+        "code": "# Step 1: Fresh project sync\nuv sync\n\n# Step 2: Activate the virtual environment\nsource .venv/bin/activate\n\n# Step 3: Manually install a package not in pyproject.toml\npip install httpx==0.27.0\n\n# Step 4: Verify it works\npython -c \"import httpx; print(httpx.__version__)\"\n\n# Step 5: Run uv sync again (no changes to pyproject.toml or uv.lock)\nuv sync",
+        "language": "bash",
+        "label": "Terminal session"
+      }
+    ]
+  },
+  {
+    "id": "env-drift-command-trace-02",
+    "topic": "environment-drift",
+    "difficulty": "beginner",
+    "format": "command_trace",
+    "prompt": "A developer edits `pyproject.toml` to add a new dependency, then runs the following commands. They believe that because they ran `uv sync --frozen`, the environment is now fully up to date.\n\nTrace through the sequence and answer: **what is the actual state of the environment and `uv.lock` after step 4**? Does `--frozen` update the lockfile?",
+    "code_snippets": [
+      {
+        "code": "# Step 1: Initial state — project is synced and uv.lock is up to date\nuv sync\n\n# Step 2: Developer manually edits pyproject.toml to add 'pandas>=2.0'\n# (no uv command run yet)\nvim pyproject.toml\n\n# Step 3: Developer runs sync with --frozen flag\nuv sync --frozen\n\n# Step 4: Developer checks if pandas is importable\npython -c \"import pandas; print('pandas available')\"",
+        "language": "bash",
+        "label": "Terminal session"
+      },
+      {
+        "code": "[project]\nname = \"my-analysis\"\nversion = \"0.1.0\"\nrequires-python = \">=3.11\"\ndependencies = [\n    \"requests>=2.31.0\",\n    \"pandas>=2.0\",  # newly added\n]",
+        "language": "toml",
+        "label": "pyproject.toml (after edit)"
+      }
+    ]
+  },
+  {
+    "id": "env-drift-command-trace-03",
+    "topic": "environment-drift",
+    "difficulty": "beginner",
+    "format": "command_trace",
+    "prompt": "A developer wants to check whether their `.venv` is out of sync with `uv.lock` **without actually changing anything**. They run the following commands.\n\nWhich command(s) in this sequence actually tell the developer about sync status **without modifying** the environment or lockfile? Which command silently makes changes they didn't anticipate?",
+    "code_snippets": [
+      {
+        "code": "# Step 1: Check if there's a lockfile\nls uv.lock\n\n# Step 2: Try to detect drift by running sync\nuv sync\n\n# Step 3: Check installed packages\nuv pip list\n\n# Step 4: Run the app to see if imports work\npython -m myapp",
+        "language": "bash",
+        "label": "Terminal session"
+      }
+    ]
+  },
+  {
+    "id": "env-drift-command-trace-04",
+    "topic": "environment-drift",
+    "difficulty": "beginner",
+    "format": "command_trace",
+    "prompt": "A developer's CI pipeline runs the following steps. The pipeline passes and all imports succeed, but when a teammate pulls the branch and runs `uv sync`, they get a **lockfile conflict error**.\n\nTrace through the sequence and identify: **which step introduced the inconsistency** between what the CI environment has installed and what `uv.lock` describes?",
+    "code_snippets": [
+      {
+        "code": "# CI Step 1: Checkout code\ngit checkout main\n\n# CI Step 2: Install dependencies without modifying lockfile\nuv sync --frozen\n\n# CI Step 3: Run tests — all pass\npython -m pytest tests/\n\n# CI Step 4: Developer locally adds a dependency\nuv add boto3\n\n# CI Step 5: Developer pushes only pyproject.toml, forgetting uv.lock\ngit add pyproject.toml\ngit commit -m \"add boto3\"\ngit push",
+        "language": "bash",
+        "label": "CI + local terminal"
+      }
+    ]
+  },
+  {
+    "id": "env-drift-code-critique-01",
+    "topic": "environment-drift",
+    "difficulty": "beginner",
+    "format": "code_critique",
+    "prompt": "A developer wrote the following shell script to bootstrap a reproducible development environment on a new machine. They believe that because all imports succeed in the final step, the environment perfectly matches `uv.lock`.\n\n**What is the problem with this reasoning?** Is a successful import a reliable indicator that `.venv` matches `uv.lock`?",
+    "code_snippets": [
+      {
+        "code": "#!/bin/bash\nset -e\n\n# Clone repo and enter directory\ngit clone https://github.com/acme/data-pipeline.git\ncd data-pipeline\n\n# Create venv and sync dependencies\nuv sync\n\n# Manually install a dev tool the team uses\npip install rich==13.7.0\n\n# Verify environment looks good\npython -c \"\nimport requests\nimport sqlalchemy\nimport pandas\nimport rich\nprint('All imports OK — environment matches lockfile!')\n\"",
+        "language": "bash",
+        "label": "bootstrap.sh"
+      }
+    ]
+  },
+  {
+    "id": "env-drift-code-critique-02",
+    "topic": "environment-drift",
+    "difficulty": "beginner",
+    "format": "code_critique",
+    "prompt": "A team uses the following `Makefile` to manage their Python project. A developer claims this setup means `uv sync --frozen` and `uv sync` are interchangeable — both will install exactly what `uv.lock` specifies.\n\n**What is wrong with treating these two commands as equivalent?** Describe a scenario where using one instead of the other would produce different behavior.",
+    "code_snippets": [
+      {
+        "code": ".PHONY: install install-ci test\n\n# Used by developers locally\ninstall:\n\tuv sync\n\n# Used in CI for \"reproducible\" builds\ninstall-ci:\n\tuv sync --frozen\n\ntest:\n\tuv run pytest tests/ -v\n\n# Developer comment: both targets do the same thing —\n# install what's in uv.lock. The --frozen flag is just\n# a style choice to be explicit.",
+        "language": "makefile",
+        "label": "Makefile"
+      }
+    ]
+  },
+  {
+    "id": "env-drift-code-critique-03",
+    "topic": "environment-drift",
+    "difficulty": "beginner",
+    "format": "code_critique",
+    "prompt": "A developer wrote this GitHub Actions workflow. They believe their CI environment is protected from drift because `uv sync` is called at the start of every job.\n\n**Identify the subtle problem** in this workflow that can still lead to environment drift across runs or between developers.",
+    "code_snippets": [
+      {
+        "code": "name: Test\n\non: [push, pull_request]\n\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n\n      - name: Set up Python\n        uses: actions/setup-python@v5\n        with:\n          python-version: '3.11'\n\n      - name: Install uv\n        run: pip install uv\n\n      - name: Sync dependencies\n        run: uv sync\n\n      - name: Run tests\n        run: uv run pytest tests/\n\n      - name: Upload coverage\n        run: uv run coverage report",
+        "language": "yaml",
+        "label": ".github/workflows/test.yml"
+      },
+      {
+        "code": "[project]\nname = \"web-api\"\nversion = \"0.3.1\"\nrequires-python = \">=3.11\"\ndependencies = [\n    \"fastapi>=0.110.0\",\n    \"sqlalchemy>=2.0\",\n    \"alembic>=1.13\",\n]",
+        "language": "toml",
+        "label": "pyproject.toml"
+      }
+    ]
+  },
+  {
+    "id": "env-drift-code-critique-04",
+    "topic": "environment-drift",
+    "difficulty": "beginner",
+    "format": "code_critique",
+    "prompt": "A developer wrote a `setup.sh` script to help new teammates onboard. The inline comment claims that manually installing packages into the `.venv` is fine because `uv sync` will clean them up.\n\n**Is this comment accurate?** What actually happens to manually `pip install`-ed packages when `uv sync` runs?",
+    "code_snippets": [
+      {
+        "code": "#!/bin/bash\n# setup.sh — run this after cloning the repo\n\n# Sync the project environment\nuv sync\n\n# Install some local debugging tools directly into the venv.\n# Don't worry — the next `uv sync` will remove these automatically\n# and keep the environment clean.\npip install ipython pdbpp pydevd\n\necho \"Dev environment ready!\"",
+        "language": "bash",
+        "label": "setup.sh"
+      }
+    ]
+  },
+  {
+    "id": "env-drift-comparison-01",
+    "topic": "environment-drift",
+    "difficulty": "beginner",
+    "format": "comparison",
+    "prompt": "Two developers on the same project run different commands after a teammate updates `pyproject.toml` and commits a new `uv.lock`.\n\n**Developer A** runs `uv sync --frozen`.\n**Developer B** runs `uv sync`.\n\nBoth developers had already pulled the latest commits. What is the **key behavioral difference** between these two commands in this situation, and which developer ends up with an environment that matches the new `uv.lock`?",
+    "code_snippets": [
+      {
+        "code": "# Developer A\ngit pull\nuv sync --frozen",
+        "language": "bash",
+        "label": "Developer A"
+      },
+      {
+        "code": "# Developer B\ngit pull\nuv sync",
+        "language": "bash",
+        "label": "Developer B"
+      }
+    ]
+  },
+  {
+    "id": "env-drift-comparison-02",
+    "topic": "environment-drift",
+    "difficulty": "beginner",
+    "format": "comparison",
+    "prompt": "Two approaches are used to detect whether a `.venv` is out of sync with `uv.lock`.\n\n**Approach A**: Run the application and check that all imports succeed.\n**Approach B**: Run `uv sync --frozen` and observe whether it exits with an error.\n\nWhich approach **reliably detects drift** between `.venv` and `uv.lock`, and why might the other approach give a false sense of confidence?",
+    "code_snippets": [
+      {
+        "code": "# Approach A — import check\npython -c \"\nimport requests\nimport fastapi\nimport sqlalchemy\nprint('All imports succeeded — environment must match uv.lock')\n\"",
+        "language": "bash",
+        "label": "Approach A"
+      },
+      {
+        "code": "# Approach B — uv sync dry run equivalent\n# --frozen: errors if uv.lock is out of date with pyproject.toml,\n# and installs exactly what uv.lock says\nuv sync --frozen",
+        "language": "bash",
+        "label": "Approach B"
+      }
+    ]
+  },
+  {
+    "id": "env-drift-comparison-03",
+    "topic": "environment-drift",
+    "difficulty": "beginner",
+    "format": "comparison",
+    "prompt": "A developer wants to add `celery` to their project. They compare two workflows:\n\n**Workflow A**: Directly edit `pyproject.toml` to add `celery`, then run `uv sync`.\n**Workflow B**: Run `uv add celery`.\n\nBoth workflows eventually update `pyproject.toml` and `uv.lock`. What is the **important difference** in terms of environment drift risk between these two approaches?",
+    "code_snippets": [
+      {
+        "code": "# Workflow A\n# 1. Edit pyproject.toml manually:\n#    dependencies = [\"celery>=5.3\"]\n\n# 2. Then sync\nuv sync",
+        "language": "bash",
+        "label": "Workflow A"
+      },
+      {
+        "code": "# Workflow B — single command\nuv add celery",
+        "language": "bash",
+        "label": "Workflow B"
+      },
+      {
+        "code": "[project]\nname = \"task-runner\"\nversion = \"0.2.0\"\nrequires-python = \">=3.11\"\ndependencies = [\n    \"fastapi>=0.110.0\",\n    # celery will be added\n]",
+        "language": "toml",
+        "label": "pyproject.toml (before change)"
+      }
+    ]
+  },
+  {
+    "id": "env-drift-comparison-04",
+    "topic": "environment-drift",
+    "difficulty": "beginner",
+    "format": "comparison",
+    "prompt": "A corrupted `.venv` is suspected (a package was accidentally deleted from inside `.venv/lib/`). Two developers propose different fixes:\n\n**Developer A** says: \"Just run `uv sync` — it will repair whatever is broken.\"\n**Developer B** says: \"Delete `.venv` entirely, then run `uv sync` to rebuild from scratch.\"\n\nWhich approach is **more reliable** for fixing a corrupted virtual environment, and is `uv sync` alone always guaranteed to restore a fully correct environment?",
+    "code_snippets": [
+      {
+        "code": "# Developer A's fix\nuv sync",
+        "language": "bash",
+        "label": "Developer A"
+      },
+      {
+        "code": "# Developer B's fix\nrm -rf .venv\nuv sync",
+        "language": "bash",
+        "label": "Developer B"
+      }
+    ]
+  },
+  {
+    "id": "env-drift-mental-model-01",
+    "topic": "environment-drift",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "**True or false** — if you run `pip install somepackage` directly into a `.venv` managed by `uv`, the next `uv sync` (with no flags) will automatically remove `somepackage` from the environment because it is not listed in `uv.lock`.\n\nA) True — `uv sync` always reconciles the environment to match `uv.lock` exactly, removing anything not in the lockfile.\n\nB) False — `uv sync` only installs and upgrades packages; it never removes packages that were installed via `pip`.\n\nC) True — but only if you also pass `--reinstall` to `uv sync`.\n\nD) False — `uv sync` ignores packages installed by `pip` entirely and operates on a separate package store.",
+    "code_snippets": []
+  },
+  {
+    "id": "env-drift-mental-model-02",
+    "topic": "environment-drift",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "Which of the following statements about **`uv sync --frozen`** is correct?\n\nA) `uv sync --frozen` behaves identically to `uv sync` — both re-resolve dependencies from `pyproject.toml` and update `uv.lock` before installing.\n\nB) `uv sync --frozen` installs packages from `uv.lock` without re-resolving or updating the lockfile; if `uv.lock` is out of date with `pyproject.toml`, it exits with an error instead of updating.\n\nC) `uv sync --frozen` prevents any packages from being installed and is only used to verify the lockfile.\n\nD) `uv sync --frozen` updates `uv.lock` but does not install packages into `.venv`.",
+    "code_snippets": []
+  },
+  {
+    "id": "env-drift-mental-model-03",
+    "topic": "environment-drift",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "A developer has a working `.venv` where all their application imports succeed. They claim this proves the environment matches `uv.lock` exactly.\n\nWhich of the following best explains **why this reasoning is flawed**?\n\nA) It is not flawed — successful imports guarantee the environment is in sync with `uv.lock`.\n\nB) Imports only test that a package is importable; a package could be present at the wrong version, have extra packages installed via `pip`, or be missing transitive dependencies that happen not to be imported in the test.\n\nC) Imports verify version correctness but cannot detect extra packages in the environment.\n\nD) The `.venv` always matches `uv.lock` as long as `uv sync` was run at least once, regardless of subsequent manual changes.",
+    "code_snippets": []
+  },
+  {
+    "id": "env-drift-mental-model-04",
+    "topic": "environment-drift",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "A developer edits `pyproject.toml` to upgrade a dependency version constraint but does **not** run any `uv` command afterward. A teammate later runs `uv sync` on their machine after pulling the changes.\n\nWhat happens when the teammate runs `uv sync`?\n\nA) Nothing — `uv.lock` was already updated when the first developer edited `pyproject.toml`, so `uv sync` just installs from the existing lockfile.\n\nB) `uv sync` detects that `uv.lock` is stale relative to the updated `pyproject.toml`, re-resolves dependencies to update `uv.lock`, and then installs the resolved packages into `.venv`.\n\nC) `uv sync` refuses to run and prints an error because `uv.lock` is out of date with `pyproject.toml`.\n\nD) `uv sync` installs from the old `uv.lock` without re-resolving because `pyproject.toml` edits do not trigger lockfile updates.",
+    "code_snippets": []
+  },
+  {
+    "id": "env-drift-diagnosis-01",
+    "topic": "environment-drift",
+    "difficulty": "beginner",
+    "format": "diagnosis",
+    "prompt": "A developer reports the following situation:\n\n> \"My tests pass locally and all my imports work fine. But when my teammate pulls my branch and runs `uv sync --frozen`, they get this error:\n> `error: The lockfile at uv.lock needs to be updated, but --frozen was provided.`\n> My teammate hasn't changed anything — why is this happening?\"\n\n**What is the most likely cause of this error**, and what should the developer have done before pushing their branch?",
+    "code_snippets": [
+      {
+        "code": "# Developer's local actions before pushing:\n# 1. Edited pyproject.toml to add a new dependency\nvim pyproject.toml\n\n# 2. Synced locally (uv sync updated uv.lock automatically)\nuv sync\n\n# 3. Ran tests — all passed\npython -m pytest\n\n# 4. Committed and pushed — but only staged pyproject.toml\ngit add pyproject.toml\ngit commit -m \"add redis dependency\"\ngit push",
+        "language": "bash",
+        "label": "Developer's terminal history"
+      }
+    ]
+  },
+  {
+    "id": "env-drift-diagnosis-02",
+    "topic": "environment-drift",
+    "difficulty": "beginner",
+    "format": "diagnosis",
+    "prompt": "A developer is debugging a production issue. They notice that their local environment behaves differently from CI, even though CI passes. They inspect their local `.venv` and find `debugpy==1.8.0` installed, which is not in `pyproject.toml` or `uv.lock`.\n\nThey run `uv sync` and then re-check. **`debugpy` is still present.**\n\nWhat is the most likely explanation for why `uv sync` did not remove `debugpy`, and how can the developer get a clean environment that exactly matches `uv.lock`?",
+    "code_snippets": [
+      {
+        "code": "# Check what's installed\nuv pip list | grep debugpy\n# Output: debugpy  1.8.0\n\n# Sync to fix the environment\nuv sync\n\n# Check again\nuv pip list | grep debugpy\n# Output: debugpy  1.8.0  (still present!)",
+        "language": "bash",
+        "label": "Terminal session"
+      },
+      {
+        "code": "[project]\nname = \"backend-service\"\nversion = \"1.0.0\"\nrequires-python = \">=3.11\"\ndependencies = [\n    \"fastapi>=0.110.0\",\n    \"httpx>=0.27.0\",\n    \"pydantic>=2.6.0\",\n]",
+        "language": "toml",
+        "label": "pyproject.toml"
+      }
+    ]
+  },
+  {
+    "id": "env-drift-diagnosis-03",
+    "topic": "environment-drift",
+    "difficulty": "beginner",
+    "format": "diagnosis",
+    "prompt": "A developer clones a repository and wants to check whether their local `.venv` is out of sync with `uv.lock` **before making any changes**. They ask: *\"Is there a way to detect drift without running `uv sync` and potentially changing my environment?\"*\n\nA colleague suggests: *\"There's no way to tell without running `uv sync` and seeing what it does.\"*\n\n**Is the colleague correct?** What command or approach can the developer use to check for drift without modifying the environment or lockfile?",
+    "code_snippets": [
+      {
+        "code": "# Developer wants a non-destructive drift check.\n# They currently have a .venv that was synced a week ago.\n# Since then, the team has merged several dependency updates.\n\n# What should the developer run?",
+        "language": "bash",
+        "label": "Developer's situation"
+      }
+    ]
+  },
+  {
+    "id": "env-drift-diagnosis-04",
+    "topic": "environment-drift",
+    "difficulty": "beginner",
+    "format": "diagnosis",
+    "prompt": "A developer is setting up a new project and notices that `.venv` exists in the repo (it was accidentally committed). They run `uv sync` expecting a clean environment, but afterward they notice stale packages and odd behavior.\n\nThey say: *\"I ran `uv sync` so the environment should be perfectly clean and match `uv.lock`. The `.venv` being pre-committed shouldn't matter because `uv sync` would have fixed everything.\"*\n\n**What is the flaw in this reasoning**, and what is the safest way to guarantee a clean environment that matches `uv.lock` when starting fresh?",
+    "code_snippets": [
+      {
+        "code": "# After cloning a repo that accidentally committed .venv/\nls .venv/\n# bin/  lib/  pyvenv.cfg  (stale contents from original dev machine)\n\n# Developer runs sync, expecting full cleanup\nuv sync\n\n# Some stale packages are still detectable\nuv pip list",
+        "language": "bash",
+        "label": "Terminal session"
+      },
+      {
+        "code": "# .gitignore (missing the .venv entry!)\n__pycache__/\n*.pyc\ndist/\nbuild/\n# .venv was not listed here, so it got committed",
+        "language": "bash",
+        "label": ".gitignore"
+      }
+    ]
+  },
+  {
+    "id": "mixing-tools-ct-01",
+    "topic": "mixing-tools",
+    "difficulty": "beginner",
+    "format": "command_trace",
+    "prompt": "A developer is working on a uv-managed project and wants to add the `requests` library. They activate the virtual environment manually and use `pip install` instead of `uv add`. Trace through these commands and identify what goes wrong.\n\nAfter running all commands, the developer checks `uv.lock` and finds it has NOT changed. They assume everything is fine because `pip show requests` works in the terminal.\n\n**What subtle problem exists after this sequence of commands, and which command would expose it first?**",
+    "code_snippets": [
+      {
+        "code": "# Starting state: a uv-managed project with pyproject.toml and uv.lock\ncd my-project\n\n# Step 1\nsource .venv/bin/activate\n\n# Step 2\npip install requests\n\n# Step 3\npip show requests\n# Output: Name: requests, Version: 2.31.0 ... Location: .venv/lib/python3.12/site-packages\n\n# Step 4\ngit add pyproject.toml uv.lock && git commit -m \"add requests\"\n\n# Step 5 — teammate clones repo and runs:\nuv sync",
+        "language": "bash",
+        "label": "Terminal session"
+      }
+    ]
+  },
+  {
+    "id": "mixing-tools-ct-02",
+    "topic": "mixing-tools",
+    "difficulty": "beginner",
+    "format": "command_trace",
+    "prompt": "A developer sets the `VIRTUAL_ENV` environment variable to a custom path before running uv commands, believing this will redirect uv to use that environment. Trace through the session below.\n\n**Which step produces an unexpected result, and why does setting `VIRTUAL_ENV` not behave the way the developer expects?**",
+    "code_snippets": [
+      {
+        "code": "cd my-project\n\n# Step 1: developer creates a second venv manually\npython3 -m venv /tmp/my-other-venv\n\n# Step 2: developer sets VIRTUAL_ENV hoping uv will install there\nexport VIRTUAL_ENV=/tmp/my-other-venv\n\n# Step 3\nuv add httpx\n\n# Step 4: developer checks the custom venv\n/tmp/my-other-venv/bin/pip show httpx\n# Output: WARNING: Package(s) not found: httpx\n\n# Step 5: developer checks the project venv\n.venv/bin/pip show httpx\n# Output: Name: httpx, Version: 0.27.0 ...",
+        "language": "bash",
+        "label": "Terminal session"
+      }
+    ]
+  },
+  {
+    "id": "mixing-tools-ct-03",
+    "topic": "mixing-tools",
+    "difficulty": "beginner",
+    "format": "command_trace",
+    "prompt": "A developer activates a conda environment before running `uv run`, assuming uv will use the conda environment's Python and site-packages. Trace through the commands below.\n\n**At which step does the developer's assumption break down, and what does uv actually use?**",
+    "code_snippets": [
+      {
+        "code": "# Step 1: activate a conda environment\nconda activate data-science\n\n# Step 2: verify conda python is active\nwhich python\n# Output: /opt/conda/envs/data-science/bin/python\n\n# Step 3: navigate to a uv project\ncd ~/projects/my-uv-app\n\n# Step 4: run the app with uv\nuv run python -c \"import sys; print(sys.prefix)\"\n# Output: /home/user/projects/my-uv-app/.venv\n\n# Step 5: check if a conda-only package is available\nuv run python -c \"import pandas\"\n# Output: ModuleNotFoundError: No module named 'pandas'",
+        "language": "bash",
+        "label": "Terminal session"
+      }
+    ]
+  },
+  {
+    "id": "mixing-tools-ct-04",
+    "topic": "mixing-tools",
+    "difficulty": "beginner",
+    "format": "command_trace",
+    "prompt": "A developer installs a package globally with the system pip, then tries to use it inside their uv-managed project, believing packages visible on the system Python are accessible inside the `.venv`.\n\n**Which step reveals the false assumption, and why does the globally installed package remain inaccessible?**",
+    "code_snippets": [
+      {
+        "code": "# Step 1: install a package globally\nsudo pip install rich\n\n# Step 2: verify it's available on system Python\npython3 -c \"import rich; print(rich.__version__)\"\n# Output: 13.7.0\n\n# Step 3: navigate to uv project\ncd ~/projects/my-uv-app\n\n# Step 4: try to use the globally installed package via uv\nuv run python -c \"import rich; print(rich.__version__)\"\n# Output: ModuleNotFoundError: No module named 'rich'\n\n# Step 5: confirm pyproject.toml does not list rich\ncat pyproject.toml | grep rich\n# Output: (no output)",
+        "language": "bash",
+        "label": "Terminal session"
+      }
+    ]
+  },
+  {
+    "id": "mixing-tools-cc-01",
+    "topic": "mixing-tools",
+    "difficulty": "beginner",
+    "format": "code_critique",
+    "prompt": "A developer on a team wrote the following `Makefile` to manage their uv project's dependencies. They believe that running `make add-dep` is equivalent to using `uv add` directly, because `uv sync` at the end will bring everything in line.\n\n**What is the problem with this workflow, and what will a teammate experience after pulling these changes?**",
+    "code_snippets": [
+      {
+        "code": "[tool.project]\nname = \"my-api\"\nversion = \"0.1.0\"\nrequires-python = \">=3.11\"\ndependencies = [\n    \"fastapi>=0.110.0\",\n    \"uvicorn>=0.29.0\",\n]",
+        "language": "toml",
+        "label": "pyproject.toml (before)"
+      },
+      {
+        "code": ".PHONY: add-dep sync\n\n# Usage: make add-dep PKG=sqlalchemy\nadd-dep:\n\t# Activate venv and pip install the package\n\tsource .venv/bin/activate && pip install $(PKG)\n\t# Then re-sync to make everything consistent\n\tuv sync\n\nsync:\n\tuv sync",
+        "language": "makefile",
+        "label": "Makefile"
+      },
+      {
+        "code": "# Developer runs:\nmake add-dep PKG=sqlalchemy\n\n# Then commits:\ngit add pyproject.toml uv.lock\ngit commit -m \"add sqlalchemy\"",
+        "language": "bash",
+        "label": "Usage"
+      }
+    ]
+  },
+  {
+    "id": "mixing-tools-cc-02",
+    "topic": "mixing-tools",
+    "difficulty": "beginner",
+    "format": "code_critique",
+    "prompt": "A developer wrote a CI script to install dependencies and run tests. They believe the script is correct because `uv sync` is called after `pip install`. Review the script carefully.\n\n**What non-obvious problem will this script cause in CI, and what will happen to the packages installed by `pip install` after `uv sync` runs?**",
+    "code_snippets": [
+      {
+        "code": "name: CI\n\non: [push]\n\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n\n      - name: Install uv\n        uses: astral-sh/setup-uv@v4\n\n      - name: Install project deps\n        run: uv sync\n\n      - name: Install a test-only tool with pip\n        run: |\n          source .venv/bin/activate\n          pip install coverage[toml]==7.4.4\n\n      - name: Sync again to ensure consistency\n        run: uv sync\n\n      - name: Run tests with coverage\n        run: uv run coverage run -m pytest",
+        "language": "yaml",
+        "label": ".github/workflows/ci.yml"
+      }
+    ]
+  },
+  {
+    "id": "mixing-tools-cc-03",
+    "topic": "mixing-tools",
+    "difficulty": "beginner",
+    "format": "code_critique",
+    "prompt": "A developer is using VS Code with the Python extension. They configured their project's interpreter to point at `.venv/bin/python` and also run all their CLI commands using `uv run`. They believe the two are always consistent.\n\nReview the sequence of actions below. **What scenario causes the IDE and `uv run` to see different package versions?**",
+    "code_snippets": [
+      {
+        "code": "# .vscode/settings.json\n{\n  \"python.defaultInterpreterPath\": \"${workspaceFolder}/.venv/bin/python\",\n  \"python.terminal.activateEnvironment\": false\n}",
+        "language": "json",
+        "label": ".vscode/settings.json"
+      },
+      {
+        "code": "# Developer installs a newer version of a package directly via pip\n# (bypassing uv), then opens a Python file in VS Code\nsource .venv/bin/activate\npip install pydantic==2.7.0   # project's uv.lock pins pydantic==2.6.4\n\n# VS Code Pylance now resolves pydantic 2.7.0 (from .venv)\n# Developer runs their script via uv run:\nuv run python scripts/validate.py\n# uv run also uses .venv — so it ALSO sees pydantic 2.7.0\n# ... until the next `uv sync` which reverts it to 2.6.4\n\n# Developer merges a teammate's PR that changed uv.lock to pydantic==2.5.0\ngit pull\n# Developer does NOT run uv sync after pulling\n\n# VS Code still shows pydantic 2.7.0\n# uv run still shows pydantic 2.7.0\n# uv.lock says pydantic==2.5.0",
+        "language": "bash",
+        "label": "Sequence of events"
+      }
+    ]
+  },
+  {
+    "id": "mixing-tools-cc-04",
+    "topic": "mixing-tools",
+    "difficulty": "beginner",
+    "format": "code_critique",
+    "prompt": "A developer wrote a `setup.sh` script for onboarding new teammates to a uv project. They believe this script fully sets up the environment correctly. Review the script.\n\n**What is the critical flaw that will cause confusion for new teammates, specifically around which Python environment is active when they run project commands?**",
+    "code_snippets": [
+      {
+        "code": "#!/usr/bin/env bash\nset -e\n\necho \"Setting up project environment...\"\n\n# Install uv if not present\ncurl -LsSf https://astral.sh/uv/install.sh | sh\n\n# Create and sync the project environment\nuv sync\n\n# Export VIRTUAL_ENV so other tools know which venv to use\nexport VIRTUAL_ENV=$(pwd)/.venv\nexport PATH=\"$VIRTUAL_ENV/bin:$PATH\"\n\necho \"Setup complete! VIRTUAL_ENV is set to $VIRTUAL_ENV\"\necho \"You can now use pip, python, and uv run commands.\"",
+        "language": "bash",
+        "label": "setup.sh"
+      },
+      {
+        "code": "# Teammate runs:\nsource setup.sh\n\n# Then in the same shell, runs:\npip install arrow\n\n# Checks that uv agrees:\nuv run python -c \"import arrow\"\n# Output depends on whether uv respects VIRTUAL_ENV or uses .venv directly",
+        "language": "bash",
+        "label": "Teammate usage"
+      }
+    ]
+  },
+  {
+    "id": "mixing-tools-cmp-01",
+    "topic": "mixing-tools",
+    "difficulty": "beginner",
+    "format": "comparison",
+    "prompt": "Two developers both want to add `httpx` as a dependency to a uv-managed project. They each use a different approach.\n\n**Developer A** uses `uv add`, while **Developer B** activates the venv and uses `pip install`. Both developers confirm the package is importable afterward.\n\nWhat is the key difference between these two approaches from a project management perspective?",
+    "code_snippets": [
+      {
+        "code": "# Developer A\nuv add httpx",
+        "language": "bash",
+        "label": "Developer A"
+      },
+      {
+        "code": "# Developer B\nsource .venv/bin/activate\npip install httpx",
+        "language": "bash",
+        "label": "Developer B"
+      }
+    ]
+  },
+  {
+    "id": "mixing-tools-cmp-02",
+    "topic": "mixing-tools",
+    "difficulty": "beginner",
+    "format": "comparison",
+    "prompt": "Two developers want to run a script using the project's virtual environment. Both approaches appear to work on their machines.\n\n**Developer A** activates the venv and runs Python directly. **Developer B** uses `uv run`.\n\nWhat important difference exists between these two approaches in terms of environment consistency?",
+    "code_snippets": [
+      {
+        "code": "# Developer A\nsource .venv/bin/activate\npython scripts/process_data.py",
+        "language": "bash",
+        "label": "Developer A"
+      },
+      {
+        "code": "# Developer B\nuv run python scripts/process_data.py",
+        "language": "bash",
+        "label": "Developer B"
+      }
+    ]
+  },
+  {
+    "id": "mixing-tools-cmp-03",
+    "topic": "mixing-tools",
+    "difficulty": "beginner",
+    "format": "comparison",
+    "prompt": "Two developers each want to make a globally installed package available inside their uv project. They take different approaches.\n\n**Developer A** installs the package globally and runs the project, assuming the venv will see it. **Developer B** adds it explicitly using `uv add`.\n\nWhat is the fundamental difference in how each developer's project behaves for their teammates?",
+    "code_snippets": [
+      {
+        "code": "# Developer A\n# Installs the package on the system Python\nsudo pip install lxml\n\n# Then runs the project assuming lxml is available\nuv run python -c \"import lxml\"",
+        "language": "bash",
+        "label": "Developer A"
+      },
+      {
+        "code": "# Developer B\n# Adds the package to the project via uv\nuv add lxml\n\n# Then runs the project\nuv run python -c \"import lxml\"",
+        "language": "bash",
+        "label": "Developer B"
+      }
+    ]
+  },
+  {
+    "id": "mixing-tools-cmp-04",
+    "topic": "mixing-tools",
+    "difficulty": "beginner",
+    "format": "comparison",
+    "prompt": "Two developers work on the same uv project but have different data science workflows. Both have `pandas` installed in their conda environments.\n\n**Developer A** activates their conda environment and then runs `uv run` to execute project scripts. **Developer B** uses `uv add pandas` to add it to the project before running.\n\nWhat difference will teammates who do not use conda experience when they clone the repository?",
+    "code_snippets": [
+      {
+        "code": "# Developer A's workflow\nconda activate ds-env\ncd ~/projects/my-uv-app\nuv run python analysis.py   # works on Developer A's machine",
+        "language": "bash",
+        "label": "Developer A"
+      },
+      {
+        "code": "# Developer B's workflow\ncd ~/projects/my-uv-app\nuv add pandas\nuv run python analysis.py   # works, and pandas is in pyproject.toml + uv.lock",
+        "language": "bash",
+        "label": "Developer B"
+      }
+    ]
+  },
+  {
+    "id": "mixing-tools-mm-01",
+    "topic": "mixing-tools",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "You are inside a uv-managed project. You activate the `.venv` with `source .venv/bin/activate` and then run `pip install boto3`. After this, you run `uv sync`.\n\n**True or false — or which of the following best describes what happens to `boto3` after `uv sync` runs?**\n\nA) `boto3` remains installed because `uv sync` sees it is already present and skips it\nB) `boto3` is removed from `.venv` because it is not listed in `pyproject.toml` or `uv.lock`, and `uv sync` makes the environment match the lockfile\nC) `boto3` remains installed and `uv sync` automatically adds it to `pyproject.toml`\nD) `uv sync` fails with an error because it detects a package installed outside of uv",
+    "code_snippets": []
+  },
+  {
+    "id": "mixing-tools-mm-02",
+    "topic": "mixing-tools",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "A developer exports `VIRTUAL_ENV=/home/user/custom-venv` before running `uv add flask` inside a uv project that already has a `.venv` directory.\n\n**Which of the following best describes what uv does?**\n\nA) uv installs `flask` into `/home/user/custom-venv` because `VIRTUAL_ENV` tells it which environment to use\nB) uv ignores `VIRTUAL_ENV` for installation purposes and installs `flask` into the project's own `.venv`, while also updating `pyproject.toml` and `uv.lock`\nC) uv raises an error because `VIRTUAL_ENV` points to a non-uv-managed environment\nD) uv installs `flask` into both `/home/user/custom-venv` and the project's `.venv` to keep them in sync",
+    "code_snippets": []
+  },
+  {
+    "id": "mixing-tools-mm-03",
+    "topic": "mixing-tools",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "A developer has an active conda environment (`conda activate ml-env`) that contains `numpy 1.26`. Their uv project's `pyproject.toml` does not list `numpy` as a dependency. They run `uv run python -c \"import numpy; print(numpy.__version__)\"`.\n\n**Which of the following best describes the result?**\n\nA) uv detects the active conda environment and uses its site-packages, so `numpy 1.26` is found\nB) uv uses the project's own `.venv`, which does not have `numpy`, so the command raises `ModuleNotFoundError`\nC) uv merges the conda environment's packages with the project's `.venv`, making `numpy` available\nD) uv raises an error because it detects a conflicting conda environment is active",
+    "code_snippets": []
+  },
+  {
+    "id": "mixing-tools-mm-04",
+    "topic": "mixing-tools",
+    "difficulty": "beginner",
+    "format": "mental_model",
+    "prompt": "A developer has `black` installed globally on their system Python (`pip3 install black`). They start a new uv project and do not add `black` to `pyproject.toml`. They run `uv run black --check src/`.\n\n**Which of the following best describes what happens?**\n\nA) `uv run` finds the global `black` installation and uses it, since it falls back to the system Python path\nB) `uv run` only looks inside the project's `.venv`, so `black` is not found and the command fails\nC) `uv run` installs `black` automatically into `.venv` because it was found on the system\nD) `uv run` uses the global `black` but prints a warning that it is not declared in `pyproject.toml`",
+    "code_snippets": []
+  },
+  {
+    "id": "mixing-tools-diag-01",
+    "topic": "mixing-tools",
+    "difficulty": "beginner",
+    "format": "diagnosis",
+    "prompt": "A developer clones a uv-managed project and runs `uv sync`, then runs the tests. Everything passes locally. They push to CI, where the tests fail with `ModuleNotFoundError: No module named 'stripe'`.\n\nThe developer is confused because `stripe` works fine in their local `.venv`. They check the files below.\n\n**What caused this error, and how should it be fixed?**",
+    "code_snippets": [
+      {
+        "code": "[project]\nname = \"billing-service\"\nversion = \"0.2.0\"\nrequires-python = \">=3.11\"\ndependencies = [\n    \"fastapi>=0.110.0\",\n    \"uvicorn>=0.29.0\",\n]",
+        "language": "toml",
+        "label": "pyproject.toml"
+      },
+      {
+        "code": "# Local developer's terminal history (reconstructed)\nuv sync\nsource .venv/bin/activate\npip install stripe        # installed directly, not via uv add\npython -m pytest          # all tests pass locally",
+        "language": "bash",
+        "label": "Local terminal history"
+      },
+      {
+        "code": "- name: Run tests\n  run: |\n    uv sync\n    uv run pytest",
+        "language": "yaml",
+        "label": "CI step (excerpt)"
+      }
+    ]
+  },
+  {
+    "id": "mixing-tools-diag-02",
+    "topic": "mixing-tools",
+    "difficulty": "beginner",
+    "format": "diagnosis",
+    "prompt": "A developer is working on a uv project. Their IDE (PyCharm) is configured to use `.venv/bin/python`. They run `uv run pytest` from the terminal and all tests pass. But when they click the \"Run\" button in PyCharm, they get an `ImportError` on a package that is definitely in `uv.lock`.\n\nThey have not changed any code. They check the state of the project.\n\n**What is the most likely cause, and what is the fix?**",
+    "code_snippets": [
+      {
+        "code": "# uv.lock excerpt (simplified)\n[[package]]\nname = \"pydantic\"\nversion = \"2.6.4\"\n\n[[package]]\nname = \"pydantic-core\"\nversion = \"2.16.3\"",
+        "language": "toml",
+        "label": "uv.lock (excerpt)"
+      },
+      {
+        "code": "# .venv/lib/python3.11/site-packages installed packages\n# (as shown by pip list inside .venv)\nfastapi     0.110.0\npydantic    2.6.4\n# pydantic-core is MISSING from site-packages",
+        "language": "bash",
+        "label": "Installed packages in .venv"
+      },
+      {
+        "code": "# Recent git activity\ngit log --oneline -3\n# a3f2c1d Update pydantic-core to 2.16.3 in lockfile\n# b8e091a Add fastapi endpoint\n# c12dd44 Initial commit\n\n# Developer pulled these changes but did not run any uv commands afterward",
+        "language": "bash",
+        "label": "Recent git log"
+      }
+    ]
+  },
+  {
+    "id": "mixing-tools-diag-03",
+    "topic": "mixing-tools",
+    "difficulty": "beginner",
+    "format": "diagnosis",
+    "prompt": "A developer activates a conda environment that has Python 3.10, then navigates to a uv project and runs `uv run python --version`. They expect to see Python 3.10 (from conda), but instead see Python 3.12.\n\nThey also notice their conda-installed packages are completely unavailable inside the script they run with `uv run`.\n\n**What is causing this behavior, and what should the developer do if they actually need a specific Python version for their uv project?**",
+    "code_snippets": [
+      {
+        "code": "conda activate py310-env\nwhich python\n# /opt/conda/envs/py310-env/bin/python\n\npython --version\n# Python 3.10.14\n\ncd ~/projects/my-uv-app\n\nuv run python --version\n# Python 3.12.3\n\nuv run python -c \"import scipy\"\n# ModuleNotFoundError: No module named 'scipy'\n# (scipy is installed in the conda env)",
+        "language": "bash",
+        "label": "Terminal session"
+      },
+      {
+        "code": "[project]\nname = \"my-uv-app\"\nversion = \"0.1.0\"\nrequires-python = \">=3.12\"",
+        "language": "toml",
+        "label": "pyproject.toml"
+      }
+    ]
+  },
+  {
+    "id": "mixing-tools-diag-04",
+    "topic": "mixing-tools",
+    "difficulty": "beginner",
+    "format": "diagnosis",
+    "prompt": "A developer's script fails with a `ModuleNotFoundError` when run via `uv run`, even though the same script runs fine when they type `python script.py` directly in the terminal. They are not inside an activated virtual environment in either case.\n\nThey installed the missing package with `pip3 install` (system pip) some time ago. They check the project state below.\n\n**Why does the script succeed with `python script.py` but fail with `uv run python script.py`, and what is the correct fix?**",
+    "code_snippets": [
+      {
+        "code": "# which python resolves to system Python (no venv activated)\nwhich python\n# /usr/bin/python3\n\n# Script works with system Python:\npython script.py\n# Output: Report generated successfully.\n\n# Script fails with uv run:\nuv run python script.py\n# ModuleNotFoundError: No module named 'openpyxl'",
+        "language": "bash",
+        "label": "Terminal session"
+      },
+      {
+        "code": "# System pip shows openpyxl is installed:\npip3 show openpyxl\n# Name: openpyxl\n# Version: 3.1.2\n# Location: /usr/lib/python3/dist-packages",
+        "language": "bash",
+        "label": "pip3 show output"
+      },
+      {
+        "code": "[project]\nname = \"report-generator\"\nversion = \"0.1.0\"\nrequires-python = \">=3.11\"\ndependencies = [\n    \"jinja2>=3.1.0\",\n]",
+        "language": "toml",
+        "label": "pyproject.toml"
+      }
+    ]
   }
 ]

@@ -7,6 +7,7 @@ import argparse
 import json
 import re
 import sys
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import anthropic
@@ -30,8 +31,8 @@ TOPICS = [
         "misconceptions": [
             "Activation is required to run scripts — uv run handles this",
             "uv replaces only pip, not the entire toolchain",
-            "uv sync installs what's in pyproject.toml (it installs from uv.lock)",
-            "uv.lock is auto-updated whenever pyproject.toml changes",
+            "uv sync installs straight from pyproject.toml — really it installs from uv.lock, which it first re-resolves from pyproject.toml if that changed",
+            "You must manually run uv lock after editing pyproject.toml — uv sync and uv run update the lockfile automatically when it is stale",
             "Installing a package with uv add makes it a dependency in pyproject.toml (transitive deps are not)",
             "The .venv directory IS the environment — losing it means losing configuration",
         ],
@@ -41,8 +42,8 @@ TOPICS = [
         "name": "The Lock File",
         "description": "What triggers uv.lock updates, difference between uv lock / uv sync / uv add, intent vs resolved truth",
         "misconceptions": [
-            "uv sync updates uv.lock — it does not, it only installs from it",
-            "Editing pyproject.toml automatically regenerates uv.lock",
+            "uv sync only installs and never modifies uv.lock — actually it re-locks first when pyproject.toml has changed, unless you pass --frozen",
+            "Editing pyproject.toml instantly rewrites uv.lock — the lockfile only updates on the next uv command (uv lock / uv sync / uv run / uv add)",
             "uv lock and uv sync are the same operation",
             "uv.lock is a subset of pyproject.toml — actually it has far more entries (transitive deps)",
             "uv add X is equivalent to manually adding X to pyproject.toml",
@@ -138,17 +139,23 @@ You are a senior Python engineer writing quiz questions to test deep understandi
 
 Your job is to create questions that catch GENUINE misconceptions — questions where a developer who has used uv casually but hasn't thought carefully would answer incorrectly. Trivial recall questions are worthless; edge cases and false assumptions are the goal.
 
+CRITICAL — factual accuracy. Every question must have an unambiguously correct answer that matches uv's actual documented behavior. The "misconceptions" you are given describe the WRONG belief to target; your question and explanation must assert the TRUE behavior. Before finalizing a mental_model question, verify the correct option against how uv really works. Non-negotiable facts you MUST get right:
+- `uv sync` re-resolves and updates `uv.lock` when `pyproject.toml` has changed, THEN installs from the lockfile. It does not skip lockfile updates unless `--frozen` is passed (`--locked` errors instead of updating).
+- `uv run` and `uv add` also update the lockfile automatically when it is stale.
+- Only `--frozen` skips re-locking; the lockfile is NOT updated by editing `pyproject.toml` alone — it updates on the next uv command.
+Never write a question whose "correct" answer depends on a false premise.
+
 Return ONLY a valid JSON array. No markdown fences, no preamble, no explanation outside the JSON.
 
 Each element must be an object with EXACTLY these fields:
-  "id"                — string, URL-safe slug, e.g. "lock-file-sync-vs-add-01"
-  "topic"             — string, the topic slug provided in the prompt
-  "difficulty"        — "beginner" or "intermediate" (lowercase)
-  "format"            — one of: "command_trace", "code_critique", "comparison", "mental_model", "diagnosis"
-  "prompt"            — string, the question shown to the user
-  "code_snippets"     — array of strings (each is a fenced code block); can be empty []
-  "expected_concepts" — array of strings naming concepts a complete answer covers
-  "explanation"       — string, 3–5 sentences: the full correct explanation shown after answering
+  "id"            — string, URL-safe slug, e.g. "lock-file-sync-vs-add-01"
+  "topic"         — string, the topic slug provided in the prompt
+  "difficulty"    — "beginner" (lowercase)
+  "format"        — one of: "command_trace", "code_critique", "comparison", "mental_model", "diagnosis"
+  "prompt"        — string, the question shown to the user
+  "code_snippets" — array of objects, each { "code": <string, the raw code with real newlines>, "language": <string, e.g. "bash", "toml", "python">, "label": <optional short caption string> }; use [] when no snippet is needed
+
+Do NOT include a correct answer, answer key, expected concepts, or explanation anywhere in the output. The correct answer is determined later at grading time; revealing it here would leak it to the user.
 
 Format-specific quality standards:
 - command_trace: include a sequence of 3–6 commands with at least one subtle gotcha (a command that does less or more than expected)
@@ -157,10 +164,10 @@ Format-specific quality standards:
 - mental_model: target a specific false assumption; phrase it as "true or false" or "which of the following" with 4 options labeled A–D
 - diagnosis: describe a broken state a real developer would encounter; ask what caused it or how to fix it
 
-For multiple-choice questions (mental_model format), include options A–D in the prompt text and put the correct option letter as the first element of expected_concepts.
+For multiple-choice questions (mental_model format), include options A–D in the prompt text. Exactly one option must be unambiguously correct given uv's real behavior, but do NOT mark or hint which one — the grader works it out independently.
 
-Keep code_snippets as raw fenced markdown strings, e.g.:
-  "```bash\\nuv sync\\nuv add requests\\n```"
+Each code_snippets entry is an object, e.g.:
+  { "code": "uv sync\\nuv add requests", "language": "bash", "label": "Terminal" }
 
 Formatting rules for the "prompt" field:
 - Use \\n\\n to separate the scenario setup from the actual question(s)
@@ -181,11 +188,10 @@ Description: {topic["description"]}
 Key misconceptions to target (build questions that expose these):
 {misconceptions}
 
-Generate exactly 7 questions for this topic. Requirements:
-- Mix of difficulties: roughly 3 beginner, 4 intermediate
-- Mix of formats: at least one command_trace, one code_critique, one comparison, one mental_model (multiple choice), one diagnosis
-- Each question must target a specific misconception from the list above
-- Beginner questions test the most common false assumptions; intermediate questions test subtle interactions and edge cases
+Generate exactly 20 questions for this topic: exactly 4 for each of the five formats (command_trace, code_critique, comparison, mental_model, diagnosis). Requirements:
+- Every question must be beginner difficulty
+- Each question must target a specific misconception from the list above (spread them across the misconceptions; don't repeat the same one four times)
+- Beginner questions test the most common false assumptions developers hold
 - Avoid trick questions that rely on obscure flags — focus on everyday developer workflows where the wrong mental model causes real problems
 - Code snippets should look like real project files or terminal sessions, not toy examples
 
@@ -223,7 +229,7 @@ def validate_questions(raw: list, topic_id: str) -> list[dict]:
             print(f"  ⚠ item {i+1}: not an object, skipping")
             continue
 
-        missing = [f for f in ("id", "topic", "difficulty", "format", "prompt", "expected_concepts", "explanation") if f not in q]
+        missing = [f for f in ("id", "topic", "difficulty", "format", "prompt") if f not in q]
         if missing:
             print(f"  ⚠ item {i+1}: missing fields {missing}, skipping")
             continue
@@ -245,8 +251,6 @@ def validate_questions(raw: list, topic_id: str) -> list[dict]:
 
         if "code_snippets" not in q or not isinstance(q["code_snippets"], list):
             q["code_snippets"] = []
-        if not isinstance(q["expected_concepts"], list):
-            q["expected_concepts"] = [str(q["expected_concepts"])]
 
         valid.append(q)
 
@@ -258,7 +262,7 @@ def validate_questions(raw: list, topic_id: str) -> list[dict]:
 def generate_topic_questions(topic: dict) -> list[dict]:
     message = client.messages.create(
         model=MODEL,
-        max_tokens=8192,
+        max_tokens=16384,
         system=SYSTEM_PROMPT,
         messages=[{"role": "user", "content": make_user_prompt(topic)}],
     )
@@ -288,31 +292,38 @@ def main() -> None:
     args = parser.parse_args()
 
     topics = TOPICS[:args.limit] if args.limit else TOPICS
+
+    print(f"Generating question bank — {len(topics)}/{len(TOPICS)} topics in parallel, model: {MODEL}\n")
+
+    results: dict[str, list[dict]] = {}
+    with ThreadPoolExecutor(max_workers=len(topics)) as executor:
+        futures = {executor.submit(generate_topic_questions, t): t for t in topics}
+        for future in as_completed(futures):
+            topic = futures[future]
+            try:
+                raw = future.result()
+            except Exception as e:
+                print(f"  ✗ {topic['name']} ({topic['id']}): {e}")
+                results[topic["id"]] = []
+                continue
+
+            valid = validate_questions(raw, topic["id"]) if raw else []
+            # Beginner-only for now — drop anything else the model returned
+            beginner = [q for q in valid if q["difficulty"] == "beginner"]
+            dropped = len(valid) - len(beginner)
+            results[topic["id"]] = beginner
+
+            formats: dict[str, int] = {}
+            for q in beginner:
+                formats[q["format"]] = formats.get(q["format"], 0) + 1
+            fmt_summary = "  ".join(f"{k}: {v}" for k, v in sorted(formats.items()))
+            note = f"  ({dropped} non-beginner dropped)" if dropped else ""
+            print(f"  ✓ {topic['name']}: {len(beginner)} beginner  |  {fmt_summary}{note}")
+
+    # Assemble in topic order
     all_questions: list[dict] = []
-
-    print(f"Generating question bank — {len(topics)}/{len(TOPICS)} topics, model: {MODEL}\n")
-
-    for idx, topic in enumerate(topics, 1):
-        print(f"[{idx}/{len(TOPICS)}] {topic['name']} ({topic['id']})")
-
-        raw = generate_topic_questions(topic)
-        if not raw:
-            print(f"  ✗ Skipping — no questions returned\n")
-            continue
-
-        valid = validate_questions(raw, topic["id"])
-        all_questions.extend(valid)
-
-        # Format distribution
-        formats: dict[str, int] = {}
-        diffs: dict[str, int] = {}
-        for q in valid:
-            formats[q["format"]] = formats.get(q["format"], 0) + 1
-            diffs[q["difficulty"]] = diffs.get(q["difficulty"], 0) + 1
-
-        fmt_summary = "  ".join(f"{k}: {v}" for k, v in sorted(formats.items()))
-        diff_summary = "  ".join(f"{k}: {v}" for k, v in sorted(diffs.items()))
-        print(f"  ✓ {len(valid)}/{len(raw)} valid  |  {fmt_summary}  |  {diff_summary}\n")
+    for t in topics:
+        all_questions.extend(results.get(t["id"], []))
 
     # Write output
     output_path = Path(__file__).parent / "question_bank.json"
@@ -320,22 +331,19 @@ def main() -> None:
         json.dump(all_questions, f, indent=2, ensure_ascii=False)
 
     # Summary
-    print("=" * 60)
+    print("\n" + "=" * 60)
     print(f"Total: {len(all_questions)} questions → {output_path.name}\n")
 
     by_topic: dict[str, int] = {}
-    by_diff: dict[str, int] = {}
     by_fmt: dict[str, int] = {}
     for q in all_questions:
         by_topic[q["topic"]] = by_topic.get(q["topic"], 0) + 1
-        by_diff[q["difficulty"]] = by_diff.get(q["difficulty"], 0) + 1
         by_fmt[q["format"]] = by_fmt.get(q["format"], 0) + 1
 
     print("By topic:")
-    for t, c in by_topic.items():
-        print(f"  {t}: {c}")
-    print(f"\nBy difficulty: {dict(sorted(by_diff.items()))}")
-    print(f"By format:     {dict(sorted(by_fmt.items()))}")
+    for t in topics:
+        print(f"  {t['id']}: {by_topic.get(t['id'], 0)}")
+    print(f"\nBy format: {dict(sorted(by_fmt.items()))}")
 
 
 if __name__ == "__main__":

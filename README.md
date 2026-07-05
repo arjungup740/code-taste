@@ -2,6 +2,10 @@
 
 A local quiz platform for training engineering instinct. Claude generates fresh questions each session across topics like `uv` environment management, DRY/YAGNI principles, SQL index design, and more.
 
+## Reference
+
+- [uv: Intuitively and Exhaustively Explained](https://iaee.substack.com/p/uv-intuitively-and-exhaustively-explained) — source material for the `uv` topics.
+
 ## Setup
 
 ```bash
